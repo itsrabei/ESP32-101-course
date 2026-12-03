@@ -1,0 +1,201 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>I²C lab · Version 2</title></head><body><style>
+#lesson{max-width:880px;margin:20px auto;padding:20px;color:#172737;background:white;font:18px/1.5 "Segoe UI",sans-serif;border:1px solid #c9d7e3;border-radius:14px}#lesson h1{font-size:clamp(26px,4vw,40px);margin:0}#lesson h2{font-size:24px;margin:.7em 0 .2em}#lesson button,#lesson select{font:inherit;color:#183749;background:white;border:1px solid #8599ab;border-radius:7px;padding:6px 11px;margin:4px}#lesson button[aria-pressed=true]{background:#184f83;color:white}#lesson output{display:block;background:#eef4fa;padding:12px;margin:10px 0;color:#173e65}#lesson svg{width:100%;display:block}#lesson details{margin:12px 0}#lesson summary,#reference>summary{cursor:pointer}#reference>summary{max-width:880px;margin:12px auto;padding:12px;font:600 18px "Segoe UI",sans-serif}#lesson button:disabled{opacity:.45}#lesson code{font-size:1em}
+body{margin:0;background:#f2f6fa}*{box-sizing:border-box}#lesson nav{display:grid;grid-template-columns:repeat(2,1fr)}#lesson button{cursor:pointer}#lesson button:focus-visible,#lesson select:focus-visible{outline:3px solid #985016}.plot{overflow:auto;background:#f8fbfd;border:1px solid #c9d7e3;border-radius:8px}#lesson svg{min-width:640px}#lesson #lr{border-left:4px solid #176590}@media(max-width:660px){#lesson{margin:0;border:0}#lesson nav button{font-size:16px}}
+.protocols{display:flex;gap:6px;margin-bottom:18px}.protocols a{font:600 15px/1.3 "Segoe UI",sans-serif;color:#184f83;padding:8px 14px;border-radius:6px;text-decoration:underline;text-underline-offset:3px}.protocols a[aria-current]{background:#eef4fa;text-decoration:none;box-shadow:inset 0 -3px #184f83}
+main nav,#lesson nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-bottom:16px;border-bottom:1px solid #c9d7e3}
+main nav button,#lesson nav button{margin:0;font-size:16px;line-height:1.25;min-height:46px}
+#lc,#controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#lc label,#controls label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
+#lc label select,#controls label select{max-width:100%;margin:0}
+main button,main select{min-height:42px}main button:disabled{opacity:.5;cursor:default}
+main details{border-top:1px solid #c9d7e3;padding-top:6px}main summary{font-weight:600;color:#184f83;cursor:pointer}
+main :focus-visible{outline:3px solid #985016;outline-offset:2px}
+.scroll:after{display:none!important}.pan{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:5px 0}.pan[hidden]{display:none}.pan span{font-size:15px}.pan button,#lesson .pan button{margin:0;width:44px;font-size:20px}
+@media(max-width:680px){main nav,#lesson nav{grid-template-columns:1fr 1fr}#lc,#controls{align-items:flex-end}#lc label,#controls label{flex-direction:column;align-items:flex-start;font-size:16px}main button,main select{min-height:44px}#lc details{max-width:100%}}
+</style>
+<main id="lesson"><div class="protocols" role="navigation" aria-label="Protocol lessons"><a href="interactivei2c-v2.html" aria-current="page">I²C</a><a href="interactiveuart-v2.html">UART</a><a href="interactivespi-v2.html">SPI</a></div><h1>I²C on the classic ESP32</h1><p>Two wires connect the ESP32 to an OLED. SCL carries the clock. SDA carries the address, data and acknowledgements.</p>
+<nav aria-label="Demonstrations"><button data-mode="0">1 · Share a wire</button><button data-mode="1">2 · Follow a byte</button><button data-mode="2">3 · Size the pull-up</button><button data-mode="3">4 · Address identical displays</button></nav><h2 id="lt"></h2><p id="hint"></p><div id="lc"></div><div class="plot" tabindex="0" role="region" aria-label="Scrollable I²C diagram"><svg id="trace" viewBox="0 0 740 160" role="img"></svg></div><output id="lr" aria-live="polite"></output><details id="quiz"><summary id="lq"></summary><p id="la"></p></details></main>
+<script>
+(()=>{
+const get=id=>document.getElementById(id);
+let mode=0,controller=false,target=false,reading=false,present=true,step=0,r=4.7,c=100,fast=false,zoom=false;
+const words=['Who sets the voltage?','Who sends each bit?','Why do many modules use 4.7 kΩ?'];
+const hints=['Pull SDA LOW with both devices. Predict what happens when you release just one.','Select a bit. The dot marks SDA while SCL is HIGH. W/R marks direction, A means ACK, and N means NACK.','Change resistance or capacitance. Does SDA reach 70% within the shaded time limit?'];
+const quizzes=[['When can SDA rise?','Both devices must release SDA. Then its pull-up charges the line towards 3.3 V.'],['Who controls the ninth clock’s SDA bit?','The receiver pulls SDA LOW for ACK. After a one-byte read, the ESP32 releases SDA for the final NACK.'],['Why does a faster rise cost more current?','A smaller resistance charges the same capacitance faster. A device holding the line LOW must then sink more current. Check the sink-current and timing limits of the connected devices.']];
+const text=(x,y,s)=>'<text x="'+x+'" y="'+y+'" font-size="17" fill="#243e54">'+s+'</text>';
+const path=(d,col)=>'<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="3"/>';
+const select=(id,label,values,v)=>'<label>'+label+' <select id="'+id+'">'+values.map(n=>'<option '+(v===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>';
+words.push('Which OLED hears the ESP32?');
+hints.push('Start with both OLEDs at 0x3C. Predict which displays will acknowledge, then probe the address. Change the second display’s jumper and probe again.');
+quizzes.push(['Can a scan count two devices at the same address?', 'Both devices pull SDA LOW on the same acknowledgement clock. A scan lists that address once. For independent control, give each visible device a distinct supported address or isolate them on separate bus channels.']);
+let five=false, useMux=false, channel=0, second='0x3C', destination='0x3C', probed=false;
+function addressSandbox(controls){
+ const addresses=['0x3C','0x3D'];
+ controls.innerHTML=select('quantity','Displays',[2,5],five?5:2)+select('layout','Connection',['Shared bus','TCA9548A channels'],useMux?'TCA9548A channels':'Shared bus')
+ +select('jumper','OLED 2 address jumper',addresses,second)
+ +(useMux?select('channel','Enabled channel',Array.from({length:five?5:2},(_,i)=>i),channel):'')
+ +select('destination','ESP32 probes',addresses,destination)+'<button id="probeAddr">Probe address</button>';
+ const change=(id,fn)=>{get(id).onchange=e=>{fn(e.target.value);probed=false;render();get(id).focus()}};
+ change('quantity',v=>{five=v==='5';if(!five)channel=Math.min(1,channel)});
+ change('layout',v=>useMux=v==='TCA9548A channels');change('jumper',v=>second=v);
+ change('destination',v=>destination=v);if(useMux)change('channel',v=>channel=+v);
+ get('probeAddr').onclick=()=>{probed=true;render();get('probeAddr').focus()};
+ const count=five?5:2, hits=[];let diagram='';
+ for(let i=0;i<count;i++){
+ const addr=i===1?second:'0x3C',active=!useMux||i===channel,ack=probed&&active&&addr===destination;
+ if(ack)hits.push(i+1);
+ const x=8+i*145;
+ diagram+='<rect x="'+x+'" y="35" width="132" height="87" rx="9" fill="'+(ack?'#cdebdc':active?'#e8f0f8':'#f2f2f2')+'"/>'+text(x+10,59,'OLED '+(i+1))+text(x+10,84,addr)+text(x+10,109,ack?'ACK':active?'Connected':'Isolated');
+ if(useMux)diagram+=text(x+10,148,'Channel '+i);
+ }
+ const status=probed?(hits.length?'ACK from OLED '+hits.join(' and OLED ')+'. '+(hits.length>1?'The ESP32 sees one ACK. All matching displays would receive the same write.':'Only this OLED matches the probe.'):'NACK. No connected OLED matches '+destination+'.'):'Choose a destination, predict the response, then probe.';
+ const explanation=useMux?'The ESP32 selects one TCA9548A channel before probing the OLED. Each display can keep 0x3C.':'The jumper sets the display’s hardware address. The address in ESP32 code selects the destination. Check whether your OLED board exposes an address jumper.';
+ return [diagram,status+' '+explanation];
+}
+let addressStep=0, exploring=false;
+const addressActions=['Scan the bus','Disconnect power','Move OLED 2 jumper','Reconnect and scan','Probe OLED 2','Start again'];
+const addressHints=[
+ 'Both OLEDs start at 0x3C. How many addresses will the scan find?',
+ 'The scanner found 0x3C once. Both displays acknowledged that same address.',
+ 'With power off, move OLED 2’s SA0 solder link from LOW to HIGH. Check your board’s pad labels.',
+ 'OLED 2 is set to 0x3D. Restore power and scan the bus again.',
+ 'Probe 0x3D. Which OLED should respond?',
+ 'Only OLED 2 acknowledged 0x3D. OLED 1 still answers at 0x3C.'
+];
+function addressLab(controls){
+ get('quiz').hidden=true;
+ if(exploring){
+ get('lt').textContent='Explore five displays';
+ get('hint').textContent='Choose a connection and probe an address.';
+ const result=addressSandbox(controls);
+ controls.insertAdjacentHTML('beforeend','<button id="guided">Return to guided example</button>');
+ get('guided').onclick=()=>{exploring=false;render()};
+ return result;
+ }
+ const off=addressStep===2||addressStep===3,changed=addressStep>=3;
+ get('lt').textContent='Change the address of OLED 2';
+ get('hint').textContent=addressHints[addressStep];
+ const stages=['Before the scan','Shared address found','Power disconnected','Jumper moved','Two addresses found','OLED 2 verified'];
+ const current=addressStep+1;
+ const stageLabels=stages.map((name,i)=>(i+1)+' · '+name);
+ controls.innerHTML='<div style="margin:8px 0"><strong>Stage '+current+' of '+stages.length+' · '+stages[addressStep]+'</strong><progress aria-label="Address change stage" style="display:block;width:100%;height:12px" value="'+current+'" max="'+stages.length+'"></progress></div>'
+ +'<button id="addressPrev">Previous</button><button id="addressAction">'+addressActions[addressStep]+'</button>'
+ +select('addressInspect','Inspect stage',stageLabels,stageLabels[addressStep]);
+ get('addressPrev').disabled=addressStep===0;
+ if(addressStep===5)controls.insertAdjacentHTML('beforeend','<button id="extension">Explore five displays</button>');
+ function visit(index,focus){get('quiz').open=false;addressStep=index;render();get(focus).focus()}
+ get('addressAction').onclick=()=>visit((addressStep+1)%stages.length,'addressAction');
+ get('addressPrev').onclick=()=>visit(addressStep-1,addressStep===1?'addressAction':'addressPrev');
+ get('addressInspect').onchange=e=>visit(e.target.selectedIndex,'addressInspect');
+ if(get('extension'))get('extension').onclick=()=>{five=true;useMux=true;second=destination='0x3C';channel=0;probed=false;exploring=true;render()};
+ let diagram='';
+ for(let i=0;i<2;i++){
+ const x=82+i*317,highlight=addressStep===1||(addressStep===5&&i===1);
+ diagram+='<rect x="'+x+'" y="21" width="242" height="110" rx="10" fill="'+(off?'#eeeeee':highlight?'#cdebdc':'#e8f0f8')+'"/>'+text(x+18,52,'OLED '+(i+1))+text(x+18,84,i===1&&changed?'0x3D':'0x3C')+text(x+18,113,off?'Power off':highlight?'Acknowledged':'Powered');
+ }
+ const readouts=['Ready to scan','Scanner → 0x3C','SA0 LOW → 0111100 (0x3C). SA0 HIGH → 0111101 (0x3D). ','OLED 2 jumper now selects SA0 HIGH. The last address bit changes from 0 to 1.','Scanner → 0x3C, 0x3D','ESP32 → 0x3D → OLED 2'];
+ if(addressStep===4)controls.insertAdjacentHTML('beforeend','<code>Wire.beginTransmission(0x3D);</code>');
+ if(off){
+ diagram+=text(82,155,'SA0 → GND (LOW)')+text(399,155,changed?'SA0 → logic supply (HIGH)':'SA0 → GND (LOW)');
+ }
+ if(addressStep===2||addressStep===5){
+  get('quiz').hidden=false;
+  get('lq').textContent=addressStep===2?'Why might the pads say 0x78 and 0x7A?':'How do sensors with software-set addresses work?';
+  get('la').textContent=addressStep===2?'Those labels show the seven-bit address shifted left one bit. Use 0x3C or 0x3D in Arduino code.':'Two VL53L0X sensors start at 0x29. Hold both in shutdown with separate XSHUT pins. Wake one, assign an unused address, then wake and address the other. Repeat after power loss or reset.';
+ }
+ if(!off){
+  diagram+=path('M150 131v7H520v-7','#366a98')+text(260,157,'Shared SDA');
+ }
+ return [diagram,readouts[addressStep]];
+}function events(){
+ const bits=(v,n)=>v.toString(2).padStart(n,'0').split('').map(Number);
+ const frames=[['Idle',1,'Both devices release SDA and SCL.'],['START',0,'ESP32 pulls SDA LOW while SCL stays HIGH.']];
+ bits(0x3c,7).forEach((b,i)=>frames.push(['Address bit '+(6-i),b,'ESP32 sends address 0x3C, most significant bit first.']));
+ frames.push(['Direction',+reading,'ESP32 sends '+(reading?'1 for read.':'0 for write.')],['Address '+(present?'ACK':'NACK'),+!present,present?'The addressed target pulls SDA LOW.':'No target responds. The pull-up holds SDA HIGH.']);
+ if(present){bits(0xa5,8).forEach((b,i)=>frames.push(['Data bit '+(7-i),b,(reading?'Target':'ESP32')+' sends example byte 0xA5.']));frames.push([reading?'Final NACK':'Data ACK',+reading,reading?'ESP32 releases SDA to end this one-byte read.':'Target pulls SDA LOW to acknowledge the data.'])}
+ frames.push(['STOP',1,'ESP32 releases SDA while SCL is HIGH.']);return frames;
+}
+function render(){
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.mode===mode));get('lt').textContent=words[mode];get('hint').textContent=hints[mode];get('lq').textContent=quizzes[mode][0];get('la').textContent=quizzes[mode][1];
+ get('quiz').hidden=mode===3;let svg='',out='';const controls=get('lc');
+ if(mode===0){
+ controls.innerHTML='<button id="ctrl">ESP32 · '+(controller?'pulling LOW':'released')+'</button><button id="tgt">OLED · '+(target?'pulling LOW':'released')+'</button>';
+ for(const [id,on] of [['ctrl',controller],['tgt',target]])get(id).setAttribute('aria-pressed',on);
+ get('ctrl').onclick=()=>{controller=!controller;render();get('ctrl').focus()};get('tgt').onclick=()=>{target=!target;render();get('tgt').focus()};
+ const col=controller||target?'#ae3828':'#22679e';
+ svg=text(25,28,'3.3 V')+path('M48 36v8l-6 4 12 6 -12 6 12 6 -6 4v18','#384e60')+text(70,62,'Pull-up')+path('M48 88H680',col)+text(610,76,'SDA');
+ for(const [x,on,name] of [[235,controller,'ESP32'],[470,target,'OLED']])svg+=path('M'+x+' 88v12m0 18v12m-12 0h24',col)+path('M'+x+' 118l'+(on?'0 -18':'14 -17'),col)+text(x-20,154,name);
+ for(const [x,on] of [[235,controller],[470,target]])svg+=text(x+18,116,on?'Closed':'Open');
+ out='SDA = '+(controller||target?'LOW · approximately 0 V':'HIGH · approximately 3.3 V');
+ }else if(mode===1){
+ const f=events(),current=f[step];controls.innerHTML=select('dir','Transfer',['Write','Read'],reading?'Read':'Write')+select('attached','Target',['Present','Absent'],present?'Present':'Absent')+'<button id="prev">Previous</button><button id="advance">Next bit</button>'+select('bit','Inspect',f.map((v,i)=>i+' · '+v[0]),step+' · '+current[0]);
+ get('dir').onchange=e=>{reading=e.target.value==='Read';step=0;render()};get('attached').onchange=e=>{present=e.target.value==='Present';step=0;render()};get('bit').onchange=e=>{step=parseInt(e.target.value);render();get('bit').focus()};
+ for(const [id,delta] of [['prev',-1],['advance',1]]){get(id).disabled=!(step+delta in f);get(id).onclick=()=>{step+=delta;render();get(id).focus()}}
+ // Fixed 21-slot time axis: a NACK ends the transfer early but never stretches the bits.
+ const slots=21,width=620/slots;let scl='M75 35',sda='M75 93';
+ f.forEach(([name,b],i)=>{const x=75+i*width,end=x+width,mid=x+width/2;
+ if(i===0){scl+=' H'+end;sda+=' H'+end}
+ else if(i===1){scl+=' H'+end;sda+=' H'+mid+' V120 H'+end}
+ else if(i===f.length-1){scl+=' V57 H'+(x+width*.4)+' V35 H'+end;sda+=' H'+(x+width*.2)+' V120 H'+(x+width*.7)+' V93 H'+end}
+ else{scl+=' V57 H'+(x+width*.35)+' V35 H'+(x+width*.85)+' V57 H'+end;sda+=' H'+(x+width*.15)+' V'+(b?93:120)+' H'+end}
+ });
+ let idle='';
+ if(f.length<slots){const x=75+f.length*width;scl+=' H695';sda+=' H695';idle='<rect x="'+x+'" y="25" width="'+(695-x)+'" height="105" fill="#eef1f4"/>'+text(x+12,80,'Bus idle · STOP after NACK')}
+ svg=idle+'<rect x="'+(75+step*width)+'" y="12" width="'+width+'" height="121" fill="#e0ecf5"/>'+text(8,46,'SCL')+text(8,111,'SDA')+path(scl,'#366a98')+path(sda,'#162d41');
+ if(step>=2&&step<f.length-1)svg+='<circle cx="'+(75+(step+.6)*width)+'" cy="'+(current[1]?93:120)+'" r="5" fill="#b03a28"/>';
+ for(const [first,last,label] of [[2,8,'Address'],[9,9,reading?'R':'W'],[10,10,present?'A':'N'],[11,18,'Data'],[19,19,reading?'N':'A']]){
+  if(last>=f.length-1)continue;
+  const left=75+first*width+2,right=75+(last+1)*width-2;
+  svg+=path('M'+left+' 132v4H'+right+'v-4','#698295')+text((left+right)/2-label.length*4.6,155,label);
+ }
+ const clocked=step>=2&&step<f.length-1;
+ if(clocked){
+  const ack=current[0].includes('ACK');
+  const sender=step<10?'ESP32':step===10?'OLED':ack?(reading?'ESP32':'OLED'):(reading?'OLED':'ESP32');
+  svg+=text(76,18,step===10&&!present?'No device answers · the pull-up keeps SDA HIGH':sender+' · '+(current[1]?'releases SDA':'pulls SDA low'));
+ }
+ out=current[0]+' · '+current[2]+(step>=2&&step<f.length-1?' SDA = '+current[1]+'.':'');
+ }else if(mode===3){[svg,out]=addressLab(controls)}else{
+ controls.innerHTML=select('res','Pull-up (kΩ)',[1,2.2,4.7,10],r)+select('cap','Bus capacitance (pF)',[50,100,200,400],c)+select('speed','Bus speed (kHz)',[100,400],fast?400:100)+select('zoom','Time axis',['0–6 µs','0–1.5 µs'],zoom?'0–1.5 µs':'0–6 µs');
+ for(const id of ['res','cap','speed','zoom'])get(id).onchange=e=>{const v=e.target.value;if(id==='res')r=+v;else if(id==='cap')c=+v;else if(id==='speed')fast=v==='400';else zoom=v!=='0–6 µs';render();get(id).focus()};
+ // tau in ns because kΩ × pF = ns. 30–70 % rise = tau·ln(7/3) ≈ 0.847·tau (UM10204 definition).
+ const tau=r*c,limit=fast?300:1000,rise=tau*Math.log(7/3),t30=-tau*Math.log(.7),t70=t30+rise;
+ // The time axis depends only on the chosen view; R, C and speed never rescale it.
+ const span=zoom?1500:6000,tick=zoom?250:1000,X=t=>70+600*Math.min(t,span)/span;
+ let d='';for(let i=0;i<=300;i++)d+=(i?' L':'M')+(70+2*i)+' '+(130-100*(1-Math.exp(-i*span/(300*tau)))).toFixed(1);
+ const xa=X(t30),xl=X(t30+limit),xb=X(t70);
+ svg='<rect x="'+xa+'" y="30" width="'+(xl-xa)+'" height="100" fill="#e2f3e6"/>'+text(4,34,'3.3 V')+text(20,134,'0 V')+path('M70 30V130H670','#acbac6');
+ for(let t=0;t<=span;t+=tick){const x=X(t);svg+='<path d="M'+x+' 130v6" stroke="#7f93a4" stroke-width="2"/>'+text(x-(t?14:4),153,t===span?(t/1000)+' µs':String(t/1000))}
+ for(const pct of [.3,.7])svg+=text(681,135-100*pct,Math.round(pct*100)+'%')+'<path d="M70 '+(130-100*pct)+'H670" stroke="#9badbc" stroke-dasharray="4 4"/>';
+ svg+=path(d,'#26639a');
+ if(t30+limit<span)svg+='<path d="M'+xl+' 30V130" stroke="#2f7d46" stroke-width="2" stroke-dasharray="6 4"/>'+text(xl-18,24,'limit');
+ svg+=path('M'+xa+' 100V116H'+xb+'V60','#985016');
+ svg+='<rect x="70" y="168" width="22" height="12" fill="#e2f3e6" stroke="#2f7d46"/>'+text(100,180,'Allowed 30→70% time: '+limit+' ns')+path('M390 174h22','#985016')+text(420,180,'Measured: '+Math.round(rise)+' ns'+(t70>span?' (ends off-scale →)':''));
+ // Minimum pull-up from the 3 mA sink limit at VOL = 0.4 V: (3.3 − 0.4) V / 3 mA ≈ 0.97 kΩ.
+ const sink=2.9/r,rmax=limit/(Math.log(7/3)*c);
+ out='30–70% rise: '+Math.round(rise)+' ns · '+(rise<=limit?'meets':'exceeds')+' the '+limit+' ns limit at '+(fast?400:100)+' kHz. Largest pull-up that meets it at '+c+' pF: '+rmax.toFixed(2)+' kΩ. Sink current while a device holds the line at 0.4 V: '+sink.toFixed(2)+' mA ('+(sink<=3?'within':'above')+' the 3 mA limit).'+(rmax<0.967?' No resistor satisfies both limits here. Reduce the bus capacitance or the clock speed.':'');
+ }
+ get('trace').setAttribute('viewBox',mode===2?'0 0 740 190':'0 0 740 160');get('trace').innerHTML=svg;get('trace').setAttribute('aria-label',out);get('lr').textContent=out;
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=+b.dataset.mode;get('quiz').open=false;render()});render();
+})();
+</script></body><script>
+(()=>{
+ const plot=document.querySelector('.plot,.scroll'),figure=plot.querySelector('svg');
+ const bar=document.createElement('div');
+ bar.className='pan';bar.hidden=true;
+ bar.innerHTML='<span>Scroll diagram</span><button type="button" aria-label="Scroll diagram left">←</button><button type="button" aria-label="Scroll diagram right">→</button>';
+ plot.after(bar);
+ const [left,right]=bar.querySelectorAll('button');
+ function sync(){
+  const limit=plot.scrollWidth-plot.clientWidth;
+  bar.hidden=limit<2;left.disabled=plot.scrollLeft<=1;right.disabled=plot.scrollLeft>=limit-1;
+ }
+ left.onclick=()=>plot.scrollBy(-plot.clientWidth*.75,0);
+ right.onclick=()=>plot.scrollBy(plot.clientWidth*.75,0);
+ plot.addEventListener('scroll',sync);
+ const observer=new ResizeObserver(sync);observer.observe(plot);observer.observe(figure);
+ document.querySelector('nav').addEventListener('click',()=>{plot.scrollLeft=0;sync()});
+ sync();
+})();
+</script></html>

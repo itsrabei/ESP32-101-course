@@ -1,0 +1,926 @@
+/* Classic Engineering Workbench Stylesheet (Paper & Ink)
+ * - Full-App WCAG AA Light + Dark Theme (<html data-theme="light|dark">)
+ * - Monochrome chrome with color reserved for signal traces, sliders, focus, and faults
+ * - Zero horizontal overflow on 375x667 mobile & 1280x800 desktop
+ * - Zero external dependencies
+ */
+
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --ml-bg: #FFFFFF;
+  --ml-workspace-bg: #FFFFFF;
+  --ml-panel: #FFFFFF;
+  --ml-surface: #FFFFFF;
+  --ml-surface-alt: #FFFFFF;
+  --ml-border: rgba(0, 0, 0, 0.16);
+  --ml-border-light: rgba(0, 0, 0, 0.10);
+  --ml-titlebar-bg: #FFFFFF;
+  --ml-topbar-bg: #FFFFFF;
+  --ml-header-bg: #FFFFFF;
+  --ml-text: #1A1A1A;
+  --ml-text-muted: #555555;
+  --ml-heading: #1A1A1A;
+  --ml-blue: #4A90E2;
+  --ml-blue-dark: #1A1A1A;
+  --ml-blue-hover: rgba(0, 0, 0, 0.05);
+  --ml-blue-active: #1A1A1A;
+  --ml-blue-active-text: #FFFFFF;
+  --ml-btn-hover: rgba(0, 0, 0, 0.06);
+  --ml-active-bg: #1A1A1A;
+  --ml-active-text: #FFFFFF;
+  --ml-badge-bg: #FFFFFF;
+  --ml-badge-text: #1A1A1A;
+  --ml-btn-bg: #FFFFFF;
+  --ml-btn-border: rgba(0, 0, 0, 0.20);
+  --ml-tab-bg: #FFFFFF;
+  --ml-tab-hover: #FAFAFA;
+  --ml-input-bg: #FFFFFF;
+  --ml-input-border: rgba(0, 0, 0, 0.22);
+  --ml-code-bg: #FFFFFF;
+  --ml-code-border: rgba(0, 0, 0, 0.12);
+  --ml-poeb-bg: #FFFFFF;
+  --ml-poeb-border: rgba(0, 0, 0, 0.14);
+  --ml-sar-one-bg: #1A1A1A;
+  --ml-sar-one-text: #FFFFFF;
+  --ml-sar-dis-bg: #F2F3F5;
+  --ml-sar-dis-text: #737373;
+  --ml-warn-bg: #FEF9E7;
+  --ml-warn-border: #B7791F;
+  --ml-warn-text: #5F370E;
+  --ml-err-bg: #FEF2F2;
+  --ml-err-border: #B91C1C;
+  --ml-err-text: #7F1D1D;
+  --ml-ok-bg: #F0FDF4;
+  --ml-ok-border: #1F6E3D;
+  --ml-ok-text: #14532D;
+  --ml-focus-ring: #4A90E2;
+  --ml-backdrop: rgba(15, 20, 30, 0.42);
+  --font-serif: Georgia, "Times New Roman", Cambria, serif;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, Consolas, "SFMono-Regular", Menlo, "Courier New", monospace;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --ml-bg: #0F141E;
+  --ml-workspace-bg: #0B0F17;
+  --ml-panel: #151B26;
+  --ml-surface: #151B26;
+  --ml-surface-alt: #1A2230;
+  --ml-border: rgba(255, 255, 255, 0.16);
+  --ml-border-light: rgba(255, 255, 255, 0.10);
+  --ml-titlebar-bg: #151B26;
+  --ml-topbar-bg: #121823;
+  --ml-header-bg: #1A2230;
+  --ml-text: #F0F2F5;
+  --ml-text-muted: #98A2B3;
+  --ml-heading: #F0F2F5;
+  --ml-blue: #5B9CE6;
+  --ml-blue-dark: #F0F2F5;
+  --ml-blue-hover: rgba(255, 255, 255, 0.08);
+  --ml-blue-active: #F0F2F5;
+  --ml-blue-active-text: #0F141E;
+  --ml-btn-hover: rgba(255, 255, 255, 0.08);
+  --ml-active-bg: #F0F2F5;
+  --ml-active-text: #0F141E;
+  --ml-badge-bg: #1A2230;
+  --ml-badge-text: #F0F2F5;
+  --ml-btn-bg: #1A2230;
+  --ml-btn-border: rgba(255, 255, 255, 0.18);
+  --ml-tab-bg: #121823;
+  --ml-tab-hover: #1D2636;
+  --ml-input-bg: #0D121B;
+  --ml-input-border: rgba(255, 255, 255, 0.20);
+  --ml-code-bg: #0D121B;
+  --ml-code-border: rgba(255, 255, 255, 0.12);
+  --ml-poeb-bg: #121823;
+  --ml-poeb-border: rgba(255, 255, 255, 0.14);
+  --ml-sar-one-bg: #F0F2F5;
+  --ml-sar-one-text: #0F141E;
+  --ml-sar-dis-bg: #121823;
+  --ml-sar-dis-text: #6B7280;
+  --ml-warn-bg: #2B210B;
+  --ml-warn-border: #D99B26;
+  --ml-warn-text: #FDE68A;
+  --ml-err-bg: #2E1316;
+  --ml-err-border: #F87171;
+  --ml-err-text: #FECACA;
+  --ml-ok-bg: #0F291A;
+  --ml-ok-border: #4ADE80;
+  --ml-ok-text: #BBF7D0;
+  --ml-focus-ring: #5B9CE6;
+  --ml-backdrop: rgba(0, 0, 0, 0.65);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  background: var(--ml-bg);
+  color: var(--ml-text);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-x: hidden;
+  overflow-y: hidden;
+}
+
+.matlab-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  height: 100vh;
+  background: var(--ml-bg);
+}
+
+/* Top Classic Window Header */
+.matlab-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-height: 40px;
+  padding: 8px 14px;
+  background: var(--ml-titlebar-bg);
+  border-bottom: 1px solid var(--ml-border);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.matlab-titlebar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--ml-text);
+  min-width: 0;
+}
+
+.matlab-titlebar-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--ml-badge-bg);
+  color: var(--ml-badge-text);
+  border: 1px solid var(--ml-border);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.matlab-titlebar-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.matlab-titlebar-links a {
+  color: var(--ml-text-muted);
+  text-decoration: none;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.matlab-titlebar-links a:hover {
+  background: var(--ml-btn-hover);
+  color: var(--ml-text);
+}
+
+.matlab-titlebar-links a.active-file,
+.matlab-titlebar-links a[aria-current="page"] {
+  background: var(--ml-surface);
+  border-color: var(--ml-text);
+  color: var(--ml-text);
+  font-weight: 600;
+}
+
+/* Figure Tab & Toolbar Bar */
+.matlab-topbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 6px 12px 0 12px;
+  background: var(--ml-topbar-bg);
+  border-bottom: 1px solid var(--ml-border);
+  flex-shrink: 0;
+  gap: 6px 10px;
+}
+
+.figure-tabs {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fig-tab {
+  padding: 7px 13px;
+  border: 1px solid var(--ml-border-light);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: var(--ml-tab-bg);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ml-text-muted);
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.fig-tab:hover {
+  background: var(--ml-tab-hover);
+  color: var(--ml-text);
+}
+
+.fig-tab.active,
+.fig-tab[aria-selected="true"] {
+  background: var(--ml-surface);
+  color: var(--ml-text);
+  font-weight: 600;
+  border-color: var(--ml-border);
+  border-top: 2px solid var(--ml-text);
+  margin-bottom: -1px;
+  padding-bottom: 8px;
+}
+
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-bottom: 6px;
+  min-width: 0;
+}
+
+.tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  background: var(--ml-btn-bg);
+  border: 1px solid var(--ml-btn-border);
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ml-text);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.tb-btn:hover {
+  background: var(--ml-btn-hover);
+  border-color: var(--ml-border);
+}
+
+.tb-btn.active,
+.tb-btn[aria-pressed="true"] {
+  background: var(--ml-active-bg);
+  border-color: var(--ml-active-bg);
+  color: var(--ml-active-text);
+  font-weight: 600;
+}
+
+/* Focus visibility across entire workbench */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+#mainFigureCanvas:focus-visible {
+  outline: 2px solid var(--ml-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Clean 2-Column Teaching Workspace */
+.matlab-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 372px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  background: var(--ml-workspace-bg);
+}
+
+.dock-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--ml-panel);
+  border: 1px solid var(--ml-border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 34px;
+  padding: 6px 12px;
+  background: var(--ml-header-bg);
+  border-bottom: 1px solid var(--ml-border-light);
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--ml-text);
+  flex-shrink: 0;
+}
+
+.dock-header-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ml-text-muted);
+}
+
+.left-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px;
+  background: var(--ml-panel);
+}
+
+/* Classic Parameter Panels & Collapsible Details */
+.uipanel {
+  margin: 0 0 10px 0;
+  padding: 9px 10px 10px 10px;
+  border: 1px solid var(--ml-border-light);
+  border-radius: 6px;
+  background: var(--ml-surface);
+  min-width: 0;
+}
+
+.uipanel:last-child {
+  margin-bottom: 0;
+}
+
+.uipanel legend,
+details.uipanel > summary {
+  padding: 0 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ml-heading);
+}
+
+details.uipanel > summary {
+  cursor: pointer;
+  padding: 2px 2px 4px 2px;
+  user-select: none;
+}
+
+.ctrl-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--ml-border-light);
+}
+
+.ctrl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 6px;
+  margin-bottom: 9px;
+  min-width: 0;
+}
+
+.ctrl-row:last-child {
+  margin-bottom: 0;
+}
+
+.ctrl-label {
+  font-size: 13px;
+  color: var(--ml-text);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  grid-column: 1 / 3;
+  font-weight: 500;
+}
+
+.ctrl-label-hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ml-text-muted);
+}
+
+.ctrl-slider {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 20px;
+  accent-color: var(--ml-blue);
+  cursor: pointer;
+}
+
+.ctrl-num-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ml-edit {
+  width: 82px;
+  min-height: 27px;
+  padding: 2px 6px;
+  background: var(--ml-input-bg);
+  border: 1px solid var(--ml-input-border);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ml-text);
+}
+
+.ml-select {
+  width: 100%;
+  min-height: 29px;
+  padding: 3px 7px;
+  background: var(--ml-input-bg);
+  border: 1px solid var(--ml-input-border);
+  border-radius: 5px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ml-text);
+}
+
+.ctrl-unit {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ml-text-muted);
+  min-width: 24px;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.ml-btn {
+  padding: 4px 9px;
+  min-height: 27px;
+  background: var(--ml-btn-bg);
+  border: 1px solid var(--ml-btn-border);
+  border-radius: 5px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ml-text);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ml-btn:hover {
+  background: var(--ml-btn-hover);
+  border-color: var(--ml-border);
+}
+
+.ml-btn.selected,
+.ml-btn[aria-pressed="true"] {
+  background: var(--ml-active-bg);
+  border-color: var(--ml-active-bg);
+  color: var(--ml-active-text);
+  font-weight: 600;
+}
+
+.ml-btn.fault-active {
+  background: var(--ml-err-bg);
+  border-color: var(--ml-err-border);
+  color: var(--ml-err-text);
+  font-weight: 600;
+}
+
+.ml-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ml-text);
+  cursor: pointer;
+  margin: 6px 0 0 0;
+}
+
+.ml-check input {
+  margin: 3px 0 0 0;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  accent-color: var(--ml-blue);
+}
+
+.inline-badge {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ml-text-muted);
+  align-self: center;
+}
+
+/* Live Hardware Visual & Readout Box */
+#hardwareCanvas {
+  display: block;
+  width: 100%;
+  height: 175px;
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border-light);
+  border-radius: 5px;
+  margin-bottom: 6px;
+}
+
+.formula-box {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--ml-surface-alt);
+  border: 1px solid var(--ml-border-light);
+  border-radius: 5px;
+  padding: 7px 9px;
+  color: var(--ml-text);
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+
+/* SAR Binary Bits 6x2 Grid (guarantees >= 11px indices even on 375px mobile) */
+.sar-bits-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin: 6px 0 2px 0;
+}
+
+.sar-bit-cell {
+  border: 1px solid var(--ml-border-light);
+  border-radius: 4px;
+  background: var(--ml-surface);
+  text-align: center;
+  padding: 2px 1px;
+  font-family: var(--font-mono);
+  min-width: 0;
+}
+
+.sar-bit-cell.one {
+  background: var(--ml-sar-one-bg);
+  border-color: var(--ml-sar-one-bg);
+  color: var(--ml-sar-one-text);
+  font-weight: 700;
+}
+
+.sar-bit-cell.one .sar-bit-idx {
+  color: var(--ml-sar-one-text);
+  opacity: 0.72;
+}
+
+.sar-bit-cell.trial {
+  outline: 2px solid #C2410C;
+  outline-offset: -2px;
+}
+
+.sar-bit-cell.disabled {
+  background: var(--ml-sar-dis-bg);
+  color: var(--ml-sar-dis-text);
+}
+
+.sar-bit-idx {
+  font-size: 11px;
+  color: var(--ml-text-muted);
+  display: block;
+  line-height: 1.2;
+}
+
+.sar-bit-val {
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+/* POEB Lab Check Panel */
+.poeb-box {
+  background: var(--ml-poeb-bg);
+  border: 1px solid var(--ml-poeb-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--ml-text);
+}
+
+.poeb-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.poeb-ans {
+  margin-top: 6px;
+  color: var(--ml-text-muted);
+  line-height: 1.45;
+}
+
+.poeb-box summary {
+  cursor: pointer;
+  margin-top: 6px;
+  font-weight: 500;
+  color: var(--ml-text);
+}
+
+.poeb-question {
+  margin: 0 0 6px 0;
+  font-weight: 600;
+}
+
+.poeb-feedback {
+  margin-top: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--ml-border-light);
+  border-radius: 5px;
+  background: var(--ml-surface);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.poeb-feedback.correct {
+  background: var(--ml-ok-bg);
+  border-color: var(--ml-ok-border);
+  color: var(--ml-ok-text);
+}
+
+.poeb-feedback.wrong {
+  background: var(--ml-warn-bg);
+  border-color: var(--ml-warn-border);
+  color: var(--ml-warn-text);
+}
+
+/* Inline Live Arduino-ESP32 Code Block */
+.inline-code-pre {
+  margin: 6px 0 0 0;
+  padding: 8px 9px;
+  max-width: 100%;
+  background: var(--ml-code-bg);
+  border: 1px solid var(--ml-code-border);
+  border-radius: 5px;
+  color: var(--ml-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* Right Column: Large Spacious Figure Canvas */
+.figure-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ml-bg);
+}
+
+.hw-alert-bar {
+  display: none;
+  padding: 7px 12px;
+  background: var(--ml-warn-bg);
+  border-bottom: 1px solid var(--ml-warn-border);
+  color: var(--ml-warn-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hw-alert-bar.visible {
+  display: block;
+}
+
+.hw-alert-bar.error {
+  background: var(--ml-err-bg);
+  border-bottom-color: var(--ml-err-border);
+  color: var(--ml-err-text);
+}
+
+.figure-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 440px;
+  min-width: 0;
+  position: relative;
+  background: var(--ml-bg);
+}
+
+#mainFigureCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.figure-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  background: var(--ml-surface);
+  border-top: 1px solid var(--ml-border-light);
+  flex-shrink: 0;
+}
+
+.takeaway-text {
+  font-size: 12.5px;
+  color: var(--ml-text);
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.cursor-readout {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 9px;
+  background: var(--ml-surface-alt);
+  border: 1px solid var(--ml-border-light);
+  border-radius: 5px;
+  color: var(--ml-text);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Modal Dialog (Arduino Code Viewer) */
+.ml-modal-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  padding: 12px;
+  background: var(--ml-backdrop);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+}
+
+.ml-modal-backdrop.open {
+  display: flex;
+}
+
+.ml-modal {
+  width: 660px;
+  max-width: 100%;
+  max-height: 88vh;
+  background: var(--ml-panel);
+  border: 1px solid var(--ml-border);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.ml-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 12px;
+  background: var(--ml-header-bg);
+  border-bottom: 1px solid var(--ml-border-light);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ml-text);
+}
+
+.ml-modal-body {
+  padding: 12px;
+  overflow: auto;
+  background: var(--ml-surface);
+}
+
+.code-pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--ml-code-bg);
+  border: 1px solid var(--ml-code-border);
+  border-radius: 6px;
+  color: var(--ml-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.48;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* Responsive Tablet & Mobile (375x667) Layout */
+@media (max-width: 980px) {
+  html,
+  body {
+    overflow-y: auto;
+    overflow-x: hidden;
+    height: auto;
+  }
+
+  .matlab-shell {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .matlab-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  .left-scroll {
+    overflow-y: visible;
+  }
+
+  .figure-canvas-wrap {
+    height: 560px;
+    min-height: 560px;
+  }
+
+  .figure-canvas-wrap[data-mobile-rows="3"] {
+    height: 790px;
+    min-height: 790px;
+  }
+}
+
+@media (max-width: 640px) {
+  .matlab-topbar {
+    padding: 6px;
+    align-items: stretch;
+  }
+
+  .figure-tabs {
+    width: 100%;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .fig-tab {
+    width: 100%;
+    border-radius: 6px;
+    border-bottom: 1px solid var(--ml-border-light);
+  }
+
+  .fig-tab.active,
+  .fig-tab[aria-selected="true"] {
+    margin-bottom: 0;
+    padding-bottom: 7px;
+    border-left: 2px solid var(--ml-text);
+    border-top: 1px solid var(--ml-border);
+    border-bottom: 1px solid var(--ml-border);
+  }
+
+  .topbar-tools {
+    width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .tb-btn {
+    flex: 1 1 auto;
+  }
+}

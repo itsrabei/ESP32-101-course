@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signals, ADC &amp; PWM · Classic ESP32</title>
+<style>
+:root,[data-theme="light"]{
+color-scheme:light;
+--bg-page:#FFFFFF;--bg-card:#FFFFFF;--bg-plot:#FFFFFF;--bg-subtle:#F5F6F7;
+--text-primary:#1A1A1A;--text-secondary:#555555;
+--hover-bg:rgba(0,0,0,0.05);--active-bg:#1A1A1A;--active-fg:#FFFFFF;
+--accent:#4A90E2;
+--sig-drv-hi:#2B6CB0;--sig-sink-lo:#B91C1C;--sig-pull-hi:#2B6CB0;
+--sig-hiz:#6B7280;--sig-strobe:#C2410C;--sig-fault:#B91C1C;--bg-fault:#FEF2F2;
+--sig-pass:#1F6E3D;--bg-pass:#F0FDF4;--focus-ring:#4A90E2;--border-col:rgba(0,0,0,0.14);
+--code-bg:#FFFFFF;--code-fg:#1A1A1A;--code-hl:rgba(74,144,226,0.12);
+--font-serif:Georgia,"Times New Roman",Cambria,serif;
+--font-ui:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+--font-mono:ui-monospace,Consolas,"SFMono-Regular",Menlo,monospace}
+[data-theme="dark"]{
+color-scheme:dark;
+--bg-page:#0F141E;--bg-card:#151B26;--bg-plot:#0D121B;--bg-subtle:#1A2230;
+--text-primary:#F0F2F5;--text-secondary:#98A2B3;
+--hover-bg:rgba(255,255,255,0.08);--active-bg:#F0F2F5;--active-fg:#0F141E;
+--accent:#5B9CE6;
+--sig-drv-hi:#5B9CE6;--sig-sink-lo:#F87171;--sig-pull-hi:#5B9CE6;
+--sig-hiz:#98A2B3;--sig-strobe:#E8845A;--sig-fault:#F87171;--bg-fault:#2E1316;
+--sig-pass:#4ADE80;--bg-pass:#0F291A;--focus-ring:#5B9CE6;--border-col:rgba(255,255,255,0.14);
+--code-bg:#0D121B;--code-fg:#F0F2F5;--code-hl:rgba(91,156,230,0.18)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg-page);color:var(--text-primary);font:15.5px/1.55 var(--font-ui)}
+main{max-width:960px;margin:24px auto;padding:28px 32px;background:var(--bg-card);border:1px solid var(--border-col);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,0.03)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:14px;margin-bottom:18px;border-bottom:1px solid var(--border-col)}
+.protocols{display:flex;gap:4px;flex-wrap:wrap}
+.protocols a{font:500 14px/1.25 var(--font-ui);color:var(--text-secondary);padding:7px 12px;border-radius:6px;border:1px solid transparent;text-decoration:none;transition:background-color .14s ease,color .14s ease}
+.protocols a:hover{background:var(--hover-bg);color:var(--text-primary)}
+.protocols a[aria-current="page"]{background:var(--bg-card);color:var(--text-primary);border-color:var(--text-primary);font-weight:600}
+h1{font-family:var(--font-serif);font-size:clamp(24px,3.6vw,34px);font-weight:400;letter-spacing:-0.01em;margin:0 0 12px;line-height:1.2}
+.hw-callout,output#readout{background:var(--bg-card);border:1px solid var(--border-col);padding:10px 14px;border-radius:8px;margin:12px 0}
+.hw-callout{font-size:14px;color:var(--text-secondary);margin-top:0}.hw-callout strong{color:var(--text-primary)}.hw-warn{color:var(--sig-fault);font-weight:600}
+output#readout{display:block;font-size:14.5px;font-variant-numeric:tabular-nums}
+button,select{font:500 14px/1.25 var(--font-ui);color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border-col);border-radius:6px;padding:7px 12px;min-height:38px;transition:background-color .14s ease,border-color .14s ease}
+button{cursor:pointer}button:hover:not(:disabled),select:hover:not(:disabled){background:var(--hover-bg)}
+button[aria-pressed="true"]{background:var(--active-bg);color:var(--active-fg);border-color:var(--active-bg);font-weight:600}
+.tablist button[role="tab"][aria-selected="true"]{background:var(--bg-card);color:var(--text-primary);border-color:var(--text-primary);box-shadow:inset 0 -2px 0 var(--text-primary);font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+input[type="range"]{accent-color:var(--accent);min-height:32px;width:148px;cursor:pointer}
+.tablist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-bottom:14px;border-bottom:1px solid var(--border-col)}
+.tablist button[role="tab"]{font-weight:500;font-size:13.5px;min-height:44px;text-align:center}
+h2{font-family:var(--font-serif);font-size:21px;font-weight:400;margin:16px 0 4px}.hint{margin:0 0 12px;color:var(--text-secondary);font-size:14.5px}
+#controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.ctrl-group{display:contents}.ctrl-group[hidden],[hidden]{display:none!important}
+.ctrl-field{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:12.5px;font-weight:600;color:var(--text-secondary);white-space:nowrap}
+.ctrl-field select{max-width:100%}
+.fault-banner{background:var(--bg-fault);color:var(--sig-fault);border:1px solid var(--sig-fault);border-radius:6px;padding:9px 12px;margin:10px 0;font-size:14px;font-weight:600}
+.deck1,.decode-card,.poeb-card{background:var(--bg-card);border:1px solid var(--border-col);border-radius:8px;padding:11px 13px;margin:10px 0}
+.fet-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px}
+.fet-box{background:var(--bg-card);border:1px solid var(--border-col);border-radius:6px;padding:7px 10px}
+.fet-box strong{display:block;font-size:12px;color:var(--text-secondary);margin-bottom:2px}
+.badge-lo{color:var(--sig-sink-lo);font-weight:700}.badge-hi{color:var(--sig-pull-hi);font-weight:700}.badge-ok{color:var(--sig-pass);font-weight:700}
+.plot{overflow-x:auto;background:var(--bg-plot);border:1px solid var(--border-col);border-radius:8px}
+.plot svg{width:100%;min-width:680px;display:block;touch-action:pan-x pan-y}
+.pan{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:6px 0}.pan span{font-size:13px;color:var(--text-secondary)}.pan button{width:40px;min-height:36px;padding:4px;font-size:17px}
+.deck3{display:grid;grid-template-columns:1.05fr 1.2fr;gap:10px;margin:10px 0}.decode-card{margin:0}
+.bit-cells{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:8px 0}
+.bit-cell{text-align:center;padding:4px 2px;border-radius:5px;background:var(--bg-card);border:1px solid var(--border-col);font:700 12.5px/1.2 var(--font-mono)}
+.bit-cell.on{border-color:var(--active-bg);background:var(--active-bg);color:var(--active-fg)}
+.bit-cell.on small{color:inherit;opacity:.72}
+.bit-cell.dim{opacity:.38}.bit-cell small{display:block;font-weight:400;font-size:10px;color:var(--text-secondary)}
+.swatch-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.led-swatch{width:44px;height:44px;border-radius:50%;border:1px solid var(--border-col);flex:none}
+.dial-wrap{display:inline-flex;align-items:center;gap:8px;background:var(--bg-card);border:1px solid var(--border-col);border-radius:8px;padding:5px 10px}
+#dial{width:54px;height:54px;border-radius:50%;background:var(--bg-card);border:1.5px solid var(--text-primary);position:relative;cursor:grab;touch-action:none;padding:0;min-height:54px}
+#dial:active{cursor:grabbing}
+.dial-ptr{position:absolute;left:50%;top:6px;width:3px;height:20px;margin-left:-1.5px;border-radius:2px;background:var(--text-primary);transform-origin:50% 21px}
+.code-card{background:var(--code-bg);color:var(--code-fg);border:1px solid var(--border-col);border-radius:8px;padding:10px 12px;overflow-x:auto;font:12.5px/1.5 var(--font-mono)}
+.code-line{display:block;padding:1px 6px;border-radius:4px;white-space:pre}.code-line.hl{background:var(--code-hl);border-left:2px solid var(--accent)}
+.poeb-opts{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.poeb-q{font-weight:600;margin:0 0 8px;font-size:14.5px}.poeb-fb{margin:8px 0 0;font-size:14px;color:var(--text-secondary)}.poeb-fb.pass{color:var(--sig-pass);font-weight:600}
+.lesson-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-col);font-weight:500}
+.lesson-nav span{font-size:14px;color:var(--text-secondary)}
+code{font-family:var(--font-mono);font-size:.92em}
+@media(max-width:700px){main{margin:0;border:0;border-radius:0;padding:16px}.tablist{grid-template-columns:repeat(2,minmax(0,1fr))}.fet-strip,.deck3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<div class="topbar">
+ <div class="protocols" role="navigation" aria-label="ESP32 lab suite">
+  <a href="index.html" aria-current="page">Guided Lecture</a>
+  <a href="workbench.html">Workbench</a>
+  <a href="workbench.html?tab=pwm">PWM Lab</a>
+  <a href="workbench.html?tab=adc">ADC Lab</a>
+ </div>
+ <button type="button" id="themeToggle" aria-pressed="false">Dark theme</button>
+</div>
+<h1>Signals, SAR ADC &amp; LEDC PWM on the Classic ESP32</h1>
+<div class="hw-callout">
+ <strong>Classic ESP32 Rules:</strong> <strong>3.3 V CMOS</strong> (<span class="hw-warn">NOT 5 V tolerant · &gt;3.6 V hazard!</span>) · <code>ADC1 (GPIO 32–39)</code> safe with Wi-Fi vs <span class="hw-warn"><code>ADC2</code> Wi-Fi lockout</span> · <code>GPIO 34–39</code> <strong>input-only with NO internal pull-ups</strong> · <code>LEDC f_max = 80 MHz / 2^N</code>.
+</div>
+<div class="tablist" role="tablist" aria-label="Signals, ADC, and PWM lessons">
+ <button type="button" role="tab" id="tab-0" aria-controls="panel" aria-selected="true" tabindex="0">1 · Analog &amp; Digital GPIO</button>
+ <button type="button" role="tab" id="tab-1" aria-controls="panel" aria-selected="false" tabindex="-1">2 · Sampling &amp; Aliasing</button>
+ <button type="button" role="tab" id="tab-2" aria-controls="panel" aria-selected="false" tabindex="-1">3 · SAR Quantization &amp; ESP32 ADC</button>
+ <button type="button" role="tab" id="tab-3" aria-controls="panel" aria-selected="false" tabindex="-1">4 · LEDC PWM, LED &amp; RC DAC</button>
+ <button type="button" role="tab" id="tab-4" aria-controls="panel" aria-selected="false" tabindex="-1">5 · Knob → ADC → PWM Dimmer</button>
+ <button type="button" role="tab" id="tab-5" aria-controls="panel" aria-selected="false" tabindex="-1">6 · 50 Hz Servo Control</button>
+</div>
+<section id="panel" role="tabpanel" aria-labelledby="tab-0">
+ <h2 id="tabTitle"></h2>
+ <p class="hint" id="tabHint"></p>
+ <div id="controls">
+  <div id="ctrlGrp0" class="ctrl-group">
+   <label class="ctrl-field"><span>Signal Shape</span><select id="t0Sig"><option value="sine">Sine + Ripple</option><option value="dc">Steady DC</option><option value="pulse">Gaussian Pulse</option><option value="noisy">Irregular Sensor</option></select></label>
+   <label class="ctrl-field"><span id="t0DcLbl">DC Center: 1.65 V</span><input type="range" id="t0Dc" min="0" max="3300" step="50" value="1650"></label>
+   <button type="button" id="t0Hyst" aria-pressed="true">Schmitt Hysteresis: ON</button>
+   <label class="ctrl-field fault-field"><span>Faults</span><select id="t0Fault"><option value="normal">Normal 3.3 V Sensor (GPIO 27)</option><option value="float34">Floating Button (No Pull-Up / GPIO 34–39 INPUT_PULLUP Trap!)</option><option value="5v">5.0 V Sensor Overvoltage (&gt;3.6 V ESD Hazard)</option></select></label>
+   <button type="button" id="t0DivFix" aria-pressed="false" hidden>10 kΩ / 20 kΩ Divider Fix: OFF</button>
+  </div>
+  <div id="ctrlGrp1" class="ctrl-group" hidden>
+   <label class="ctrl-field"><span id="t1FsigLbl">Signal f_sig: 4 Hz</span><input type="range" id="t1Fsig" min="1" max="25" step="1" value="4"></label>
+   <label class="ctrl-field"><span id="t1FsLbl">Sample Rate f_s: 16 Hz</span><input type="range" id="t1Fs" min="2" max="60" step="1" value="16"></label>
+   <button type="button" id="t1Zoh" aria-pressed="false">Zero-Order Hold: OFF</button>
+   <button type="button" id="t1PreOk">Preset: Safe (4 Hz @ 16 Hz)</button>
+   <button type="button" id="t1PreAl">Trigger Alias (9 Hz @ 10 Hz)</button>
+  </div>
+  <div id="ctrlGrp2" class="ctrl-group" hidden>
+   <label class="ctrl-field"><span id="t2VinLbl">Potentiometer V_in: 1650 mV</span><input type="range" id="t2Vin" min="0" max="3300" step="1" value="1650"></label>
+   <button type="button" id="t2M1" aria-label="Decrease input voltage by 1 mV">-1 mV</button>
+   <button type="button" id="t2P1" aria-label="Increase input voltage by 1 mV">+1 mV</button>
+   <label class="ctrl-field"><span>Resolution</span><select id="t2Bits"><option value="3">3-bit (8 · Demo)</option><option value="4">4-bit (16 · Demo)</option><option value="9">9-bit (512 · HW)</option><option value="10">10-bit (1024 · HW)</option><option value="11">11-bit (2048 · HW)</option><option value="12" selected>12-bit (4096 · Default)</option></select></label>
+   <label class="ctrl-field"><span>Model</span><select id="t2Model"><option value="ideal">Ideal Linear (0–3.30 V)</option><option value="esp32" selected>Real Classic ESP32 ADC_11db (&lt;0.13 V &amp; &gt;3.10 V)</option></select></label>
+   <label class="ctrl-field fault-field"><span>Fault</span><select id="t2Fault"><option value="adc1">ADC1 · GPIO 34 (Safe with Wi-Fi)</option><option value="adc2">ADC2 · GPIO 25 + Wi-Fi Conflict!</option></select></label>
+  </div>
+  <div id="ctrlGrp3" class="ctrl-group" hidden>
+   <label class="ctrl-field"><span id="t3DutyLbl">Duty: 35%</span><input type="range" id="t3Duty" min="0" max="100" step="1" value="35"></label>
+   <label class="ctrl-field"><span>Frequency</span><select id="t3Freq"><option value="1">1 Hz (Blink)</option><option value="25">25 Hz (Flicker)</option><option value="100">100 Hz</option><option value="500" selected>500 Hz</option><option value="1000">1 kHz</option><option value="2500">2.5 kHz</option><option value="5000">5 kHz (Carrier)</option><option value="20000">20 kHz</option><option value="40000">40 kHz</option></select></label>
+   <label class="ctrl-field"><span>LEDC Bits</span><select id="t3Bits"><option value="3">3-bit (10 MHz max)</option><option value="8" selected>8-bit (312.5 kHz max)</option><option value="10">10-bit (78.1 kHz max)</option><option value="12">12-bit (19.5 kHz max)</option><option value="14">14-bit (4.88 kHz max)</option><option value="16">16-bit (1.22 kHz max)</option></select></label>
+   <label class="ctrl-field"><span>Load</span><select id="t3Load"><option value="red">Red LED (Vf=2.0 V) + 220 Ω</option><option value="blue">Blue/White LED (Vf=3.0 V) + 220 Ω</option><option value="rc">External RC Low-Pass DAC (10 kΩ + 1 µF)</option></select></label>
+  </div>
+  <div id="ctrlGrp4" class="ctrl-group" hidden>
+   <div class="dial-wrap">
+    <div id="dial" role="slider" tabindex="0" aria-label="Potentiometer rotary knob" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="100 percent (3.30 V)"><span class="dial-ptr" id="dialPtr"></span></div>
+    <div class="ctrl-field"><span id="t4DialLbl">Knob: 100% (3.30 V)</span><div><button type="button" id="t4P0">0%</button> <button type="button" id="t4P50">50%</button> <button type="button" id="t4P100">100%</button></div></div>
+   </div>
+   <label class="ctrl-field"><span>CPU Mapping Formula</span><select id="t4Map"><option value="255">0..255 (raw &gt;&gt; 4 · 99.61% Max!)</option><option value="256">0..256 (True 100% HIGH)</option><option value="rev">Reversed (256 - mapped)</option><option value="gamma">Gamma 2.2 LUT (Linear Eye)</option></select></label>
+   <label class="ctrl-field"><span>GPIO 34 ADC</span><select id="t4Adc"><option value="ideal">Ideal Linear 12-bit</option><option value="esp32">Real ESP32 ADC_11db</option></select></label>
+  </div>
+  <div id="ctrlGrp5" class="ctrl-group" hidden>
+   <label class="ctrl-field"><span id="t5AngLbl">Target Angle: 90°</span><input type="range" id="t5Ang" min="0" max="180" step="1" value="90"></label>
+   <label class="ctrl-field"><span>LEDC Bits @ 50 Hz</span><select id="t5Bits"><option value="8">8-bit (13 steps · ~13.8° jumps!)</option><option value="10">10-bit (~51 steps · ~3.5°)</option><option value="12">12-bit (~205 steps · ~0.88°)</option><option value="14" selected>14-bit (~819 steps · ~0.22°)</option></select></label>
+   <label class="ctrl-field"><span>Pulse Range</span><select id="t5Range"><option value="std">Standard 1.0–2.0 ms</option><option value="wide">Wide SG90 0.5–2.5 ms</option></select></label>
+   <label class="ctrl-field fault-field"><span>Power Wiring</span><select id="t5Pwr"><option value="ok">External 5 V + Shared GND (Safe)</option><option value="v33">Fault: Servo V+ on ESP32 3.3 V Pin → Brownout Reset!</option><option value="nognd">Fault: Missing Shared GND</option></select></label>
+  </div>
+ </div>
+ <div id="faultBanner" class="fault-banner" role="alert" hidden></div>
+ <div class="deck1"><div class="fet-strip">
+  <div class="fet-box"><strong id="hw0Hdr"></strong><span id="hw0Val"></span></div>
+  <div class="fet-box"><strong id="hw1Hdr"></strong><span id="hw1Val"></span></div>
+  <div class="fet-box"><strong id="hw2Hdr"></strong><span id="hw2Val"></span></div>
+ </div></div>
+ <div class="plot" id="plotRegion" tabindex="0" role="region" aria-label="Scrollable signal oscilloscope diagram">
+  <svg id="stageSvg" viewBox="0 0 760 280" role="img" aria-label="Interactive ESP32 signal diagram"></svg>
+ </div>
+ <div class="pan" id="panBar" hidden>
+  <span>Scroll diagram</span>
+  <button type="button" id="panLeft" aria-label="Scroll diagram left">←</button>
+  <button type="button" id="panRight" aria-label="Scroll diagram right">→</button>
+ </div>
+ <output id="readout" aria-live="polite"></output>
+ <div class="deck3">
+  <div class="decode-card"><strong id="decTitle">Live Signal &amp; Register Inspector</strong><div id="decBody"></div></div>
+  <div class="code-card" id="codeDeck" aria-label="Arduino-ESP32 Core 3.x C++ snippet"></div>
+ </div>
+ <div class="poeb-card" aria-label="Predict Observe Explain challenge">
+  <p class="poeb-q" id="poebQ"></p>
+  <div class="poeb-opts" id="poebOpts"></div>
+  <p class="poeb-fb" id="poebFb" aria-live="polite"></p>
+ </div>
+ <nav class="lesson-nav" aria-label="Lesson navigation">
+  <button type="button" id="prevLesson">← Prev Lesson</button>
+  <span id="lessonStat">Lesson 1 of 6</span>
+  <button type="button" id="nextLesson">Next Lesson →</button>
+ </nav>
+</section>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const C_PRI='var(--text-primary)',C_SEC='var(--text-secondary)',C_SUB='var(--bg-subtle)',C_CARD='var(--bg-card)',C_BDR='var(--border-col)',C_PULL='var(--sig-pull-hi)',C_DRV='var(--sig-drv-hi)',C_SINK='var(--sig-sink-lo)',C_HIZ='var(--sig-hiz)',C_STR='var(--sig-strobe)',C_FLT='var(--sig-fault)',C_BGFLT='var(--bg-fault)',C_PASS='var(--sig-pass)',C_BGPASS='var(--bg-pass)';
+
+const applyTheme=dark=>{document.documentElement.dataset.theme=dark?'dark':'light';$('themeToggle').setAttribute('aria-pressed',String(dark));try{localStorage.setItem('esp32-v3-theme',dark?'dark':'light');}catch(_){}};
+(()=>{let d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;try{const s=localStorage.getItem('esp32-v3-theme');if(s==='dark'||s==='light')d=s==='dark';}catch(_){}applyTheme(d);})();
+$('themeToggle').onclick=()=>applyTheme(document.documentElement.dataset.theme!=='dark');
+
+const S={tab:0,t0Sig:'sine',t0Dc:1650,t0Hyst:true,t0Fault:'normal',t0Div:false,t0Cur:0.28,t1Fsig:4,t1Fs:16,t1Zoh:false,t2Vin:1650,t2Bits:12,t2Model:'esp32',t2Fault:'adc1',t3Duty:35,t3Freq:500,t3Bits:8,t3Load:'red',t4Pct:100,t4Map:'255',t4Adc:'ideal',t5Ang:90,t5Bits:14,t5Range:'std',t5Pwr:'ok',poeb:[-1,-1,-1,-1,-1,-1]};
+
+const TAB_META=[
+['1 · Analog Voltage vs Digital GPIO Thresholds','Click anywhere on the plot to scrub the probe cursor. Classic ESP32 CMOS guarantees LOW ≤ 0.825 V (0.25·VDD) and HIGH ≥ 2.475 V (0.75·VDD) with Schmitt hysteresis in between.'],
+['2 · Time Discretization, Nyquist & Phantom Aliasing','Amplitude is still unquantized here—only time is sliced into N = f_s samples on [0, 1.0 s) at t_i = i / f_s. Violate f_s > 2·f_sig to reveal the signed Phantom Alias Sine Wave!'],
+['3 · SAR Quantization & Classic ESP32 ADC Reality','Compare ideal 2^N steps against the Classic ESP32 ADC_11db <0.13 V dead-zone and >3.10 V saturation. Use ±1 mV buttons to inspect 0.81 mV 12-bit steps in the ±4 LSB Loupe.'],
+['4 · LEDC Hardware PWM, LED Current & RC Low-Pass DAC','A PWM pin NEVER outputs an analog mid-voltage—it switches 0 V / 3.3 V! Compare pulsed LED current against an external 10 kΩ + 1 µF RC DAC and test f_max = 80 MHz / 2^N.'],
+['5 · Closed-Loop Pipeline: Potentiometer → ADC1 → CPU → LEDC','Rotate or arrow-step the knob from 0% to 100%. See why raw >> 4 (255/256) caps at 99.61% while 256/256 hits true 100% DC HIGH, and how Gamma 2.2 linearizes eye brightness.'],
+['6 · 50 Hz Hobby Servo Pulse-Width Control','Hobby servos ignore duty % and measure absolute pulse width (1.0–2.0 ms or 0.5–2.5 ms inside a 20 ms frame). Compare coarse 8-bit LEDC (~13.8° steps!) vs 14-bit precision and power faults.']];
+
+const POEB=[
+{q:'Predict: You wire a button between GPIO 34 and GND and call pinMode(34, INPUT_PULLUP). What happens when unpressed?',opts:['Reads clean HIGH (3.3 V)','Floats in Hi-Z & chatters randomly!','Shorts 3.3 V to GND'],ans:1,fb:['GPIO 34–39 are input-only pads without internal pull-up MOSFETs.','Correct! GPIO 34–39 lack internal pull-ups—INPUT_PULLUP does nothing, leaving the pin floating across 0.83–2.48 V. Add an external 10 kΩ pull-up to 3.3 V!','An open switch cannot short anything; the issue is a missing pull-up on GPIO 34–39.']},
+{q:'Predict: You sample a pure f_sig = 9 Hz sine at f_s = 10 Hz on [0, 1.0 s). How many samples are taken and what wave fits every dot?',opts:['11 samples · 9 Hz wave','10 samples · inverted 1 Hz alias (-1 Hz)','10 samples · 19 Hz wave'],ans:1,fb:['Avoid the N+1 fencepost bug: t = 1.0 s starts the next 1-second frame, and 10 Hz <= 2·9 Hz aliases!','Spot on! t_i = i/10 gives N = 10 samples (0.0..0.9 s), and 9 - round(9/10)·10 = -1 Hz (inverted 1 Hz sine) passes right through all 10 dots!','Baseband reconstruction folds to |f_sig - k·f_s| = 1 Hz, not 19 Hz.']},
+{q:'Predict: On a Classic ESP32 (ADC_11db, 12-bit), a sensor outputs 80 mV. What does analogRead(34) return?',opts:['~99 (linear)','0 (inside <0.13 V dead-zone!)','4095 (saturated)'],ans:1,fb:['Set V_in = 80 mV in Real ESP32 mode: the unbuffered SAR input stays in its dead-zone below ~130 mV.','Exact! Below ~0.13 V, Classic ESP32 ADC1 reads 0 (and saturates at 4095 above ~3.10 V). Bias sensors into 0.15–3.00 V and use analogReadMilliVolts()!','4095 saturation occurs above ~3.10 V, not near 0 V.']},
+{q:'Predict: You call ledcAttach(18, 5000, 16) (5 kHz at 16-bit) on a Classic ESP32 (80 MHz clock). What happens?',opts:['Runs smoothly at 5 kHz','Fails! f_max = 80 MHz / 65536 ≈ 1220.7 Hz','Outputs 1.65 V DC'],ans:1,fb:['65,536 ticks × 5,000 Hz demands a 327.68 MHz clock (> 80 MHz)!','Correct! f_max = 80 MHz / 2^16 = 1220.7 Hz, so ledcAttach() returns false. Use 12-bit (19.5 kHz max) or 10-bit (78.1 kHz max) for 5 kHz!','GPIO pins never output 1.65 V DC directly, and 5 kHz @ 16-bit overflows the divider.']},
+{q:'Predict: On an 8-bit LEDC channel (2^8 = 256 ticks), why does ledcWrite(18, raw >> 4) miss true 100% DC HIGH at raw = 4095?',opts:['4095 >> 4 = 255, leaving 255/256 (99.61%)','GPIO 18 is input-only','8-bit LEDC maxes at 127'],ans:0,fb:['Exact! 4095 >> 4 = 255 out of 256 ticks (1-tick LOW glitch = 99.61%). Mapping 0..4095 to 0..256 hits full-ON 256/256 (100% DC)!','GPIO 18 is push-pull capable; only GPIO 34–39 are input-only.','8-bit LEDC counts 256 ticks and accepts duty 0..256.']},
+{q:'Predict: Why is 8-bit LEDC at 50 Hz (20 ms) poor for smooth 1.0–2.0 ms servo positioning?',opts:['50 Hz overflows 80 MHz','1–2 ms spans only 5% of 256 ticks (~13 steps, ~13.8° jumps!)','Servos need ESP32 3.3 V power'],ans:1,fb:['50 Hz is tiny compared to 312.5 kHz; tick resolution inside 1–2 ms is the bottleneck.','Bingo! Each 8-bit tick is 20,000 µs / 256 = 78.13 µs, leaving only 13 steps across 1000..2000 µs (~13.8°/step). Use 12–14 bit LEDC!','Powering a servo from ESP32 3.3 V causes brownout resets—use external 5 V + shared GND!']}];
+
+const T=(x,y,s,c=C_PRI,z=12,a='start',w=600)=>`<text x="${x}" y="${y}" font-size="${z}" font-weight="${w}" text-anchor="${a}" fill="${c}">${esc(s)}</text>`;
+const L=(d,c,w=2.2,da='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${da?` stroke-dasharray="${da}"`:''}/>`;
+const B=(x,y,w,h,rx=7,f=C_SUB,s=C_BDR,sw=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${s}"${sw!==1?` stroke-width="${sw}"`:''}/>`;
+const setHw=(h0,v0,h1,v1,h2,v2)=>{$('hw0Hdr').textContent=h0;$('hw0Val').innerHTML=v0;$('hw1Hdr').textContent=h1;$('hw1Val').innerHTML=v1;$('hw2Hdr').textContent=h2;$('hw2Val').innerHTML=v2;};
+const setCode=(lines,hl=[])=>{$('codeDeck').innerHTML=lines.map((ln,i)=>`<span class="code-line${hl.includes(i)?' hl':''}">${esc(ln)}</span>`).join('');};
+
+function evalTab0Wave(u){
+ const dc=S.t0Dc/1000;
+ if(S.t0Fault==='float34')return (u>=0.36&&u<=0.64)?0.04:clamp(1.58+0.68*Math.sin(2*Math.PI*6*u)+0.34*Math.cos(2*Math.PI*17*u),0.35,2.95);
+ let v=dc;
+ if(S.t0Sig==='sine')v=clamp(dc+1.32*Math.sin(2*Math.PI*u)+0.22*Math.sin(2*Math.PI*9*u),0,3.3);
+ else if(S.t0Sig==='pulse')v=clamp(0.18+(dc+1.25)*Math.exp(-Math.pow((u-0.5)/0.16,2))+0.16*Math.sin(2*Math.PI*11*u),0,3.3);
+ else if(S.t0Sig==='noisy')v=clamp(dc+0.95*Math.sin(2*Math.PI*u)+0.46*Math.cos(2*Math.PI*3*u)+0.26*Math.sin(2*Math.PI*10*u),0,3.3);
+ return S.t0Fault==='5v'?(S.t0Div?v*(5/3.3)*(20/30):v*(5/3.3)):v;
+}
+
+function renderTab0(){
+ const flt=S.t0Fault,ov=flt==='5v'&&!S.t0Div,vMax=ov?5.2:3.6;
+ $('t0DcLbl').textContent=(S.t0Sig==='dc'?'DC Level: ':'DC Center: ')+(S.t0Dc/1000).toFixed(2)+' V';
+ $('t0Sig').value=S.t0Sig;$('t0Dc').value=String(S.t0Dc);$('t0Dc').disabled=flt==='float34';
+ $('t0Hyst').setAttribute('aria-pressed',String(S.t0Hyst));$('t0Hyst').textContent='Schmitt Hysteresis: '+(S.t0Hyst?'ON':'OFF');
+ $('t0Fault').value=flt;$('t0DivFix').hidden=flt!=='5v';
+ $('t0DivFix').setAttribute('aria-pressed',String(S.t0Div));$('t0DivFix').textContent='10 kΩ / 20 kΩ Divider Fix: '+(S.t0Div?'ON (Safe 3.33 V)':'OFF');
+
+ const bn=$('faultBanner');bn.hidden=flt==='normal'||(flt==='5v'&&S.t0Div);
+ if(flt==='float34')bn.textContent='GPIO 34–39 Trap: Input-only pads have NO internal pull-ups! pinMode(34, INPUT_PULLUP) leaves the open button floating across 0.83–2.48 V.';
+ else if(ov)bn.textContent='5.0 V Overvoltage Hazard (>3.6 V Max): Direct 5 V sensors overload ESP32 pad ESD clamps! Enable the 10 kΩ / 20 kΩ Divider Fix above.';
+
+ const N=220,pts=[],dig=[];let st=evalTab0Wave(0)>=1.65?1:0,tr=0;
+ for(let i=0;i<=N;i++){
+  const u=i/N,v=evalTab0Wave(u),nx=S.t0Hyst?(v>=2.475?1:v<=0.825?0:st):(v>=1.65?1:0);
+  if(i>0&&nx!==st)tr++;st=nx;pts.push([u,v]);dig.push([u,st]);
+ }
+ const x0=84,w=656,yTop=32,hA=140,yBot=172,vy=v=>yBot-(v/vMax)*hA,yVih=vy(2.475),yVil=vy(0.825);
+ let g=B(x0,yTop,w,hA,6,C_CARD,C_BDR)+`<rect x="${x0+1}" y="${yVih.toFixed(1)}" width="${w-2}" height="${(yVil-yVih).toFixed(1)}" fill="${C_SUB}" opacity="0.85"/>`;
+ if(ov){
+  const y36=vy(3.6);
+  g+=`<rect x="${x0+1}" y="${yTop+1}" width="${w-2}" height="${(y36-yTop).toFixed(1)}" fill="${C_BGFLT}" opacity="0.9"/>`+L(`M${x0} ${y36.toFixed(1)}H${x0+w}`,C_FLT,1.6,'5 4')+
+   T(76,41,'5.00 V',C_FLT,11.5,'end',700)+T(76,78,'MAX 3.6V',C_FLT,11.5,'end',700)+T(76,109,'VIH 2.48V',C_SEC,11.5,'end')+T(76,152,'VIL 0.83V',C_SEC,11.5,'end')+T(76,172,'0.00 V',C_SEC,11.5,'end');
+ }else{
+  g+=L(`M${x0} ${vy(3.3).toFixed(1)}H${x0+w}`,C_BDR,1,'4 4')+T(76,48,'3.30 V',C_SEC,11.5,'end')+T(76,80,'VIH 2.48V',C_PULL,11.5,'end',700)+T(76,144,'VIL 0.83V',C_SINK,11.5,'end',700)+T(76,172,'0.00 V',C_SEC,11.5,'end');
+ }
+ g+=L(`M${x0} ${yVih.toFixed(1)}H${x0+w}`,C_PULL,1.3,'4 4')+L(`M${x0} ${yVil.toFixed(1)}H${x0+w}`,C_SINK,1.3,'4 4');
+ if(!S.t0Hyst)g+=L(`M${x0} ${vy(1.65).toFixed(1)}H${x0+w}`,C_STR,1.2,'2 3');
+ g+=L(pts.map(([u,v],i)=>(i?'L':'M')+(x0+u*w).toFixed(1)+' '+vy(v).toFixed(1)).join(''),ov?C_FLT:flt==='float34'?C_HIZ:C_DRV,2.6,flt==='float34'?'5 3':'');
+
+ const yD0=202,hD=42,yHi=210,yLo=236;
+ g+=B(x0,yD0,w,hD,6,C_CARD,C_BDR)+T(76,214,'HIGH (1)',C_PASS,11.5,'end',700)+T(76,240,'LOW (0)',C_SINK,11.5,'end',700);
+ let dD=`M${x0} ${dig[0][1]?yHi:yLo}`;
+ for(let i=1;i<dig.length;i++){const xp=(x0+dig[i][0]*w).toFixed(1),yp=dig[i][1]?yHi:yLo,yP=dig[i-1][1]?yHi:yLo;if(yp!==yP)dD+=`H${xp}V${yp}`;else if(i===dig.length-1)dD+=`H${xp}`;}
+ g+=L(dD,C_PASS,2.5);
+
+ const ci=Math.round(S.t0Cur*N),xc=x0+S.t0Cur*w,vc=pts[ci][1],dc=dig[ci][1];
+ g+=L(`M${xc.toFixed(1)} ${yTop}V${yD0+hD}`,C_STR,1.6,'3 3')+`<circle cx="${xc.toFixed(1)}" cy="${vy(vc).toFixed(1)}" r="4.5" fill="${C_STR}"/><circle cx="${xc.toFixed(1)}" cy="${dc?yHi:yLo}" r="4" fill="${C_STR}"/>`;
+ g+=T(x0,24,flt==='float34'?'GPIO 34 Floating Hi-Z (Pressed 0.36–0.64 s)':'Analog Pin Voltage V_GPIO(t)',C_PRI,12,'start',700)+T(740,24,`Probe t = ${S.t0Cur.toFixed(2)} s · V = ${vc.toFixed(2)} V`,C_STR,12,'end',700);
+ g+=T(x0,194,'digitalRead() Logic Output',C_PRI,12,'start',700)+T(740,194,`Edges: ${tr} · Now: ${dc?'HIGH (1)':'LOW (0)'}`,dc?C_PASS:C_SINK,12,'end',700);
+ for(const [u,lb,anc] of [[0,'0.00 s','start'],[0.25,'0.25 s','middle'],[0.5,'0.50 s','middle'],[0.75,'0.75 s','middle'],[1,'1.00 s','end']])g+=T(x0+u*w,261,lb,C_SEC,11.5,anc);
+ g+=`<rect id="t0Hit" x="${x0}" y="${yTop}" width="${w}" height="${yD0+hD-yTop}" fill="transparent" style="cursor:crosshair"/>`;
+ $('stageSvg').innerHTML=g;
+ const hit=$('t0Hit'),pick=e=>{const r=$('stageSvg').getBoundingClientRect();S.t0Cur=clamp(((e.clientX-r.left)*(760/r.width)-x0)/w,0,1);renderTab0();};
+ hit.onpointerdown=e=>{hit.setPointerCapture(e.pointerId);pick(e);hit.onpointermove=pick;hit.onpointerup=()=>{hit.onpointermove=null;};};
+
+ const zone=vc>3.6?'OVERVOLTAGE (>3.6 V!)':vc>=2.475?'Guaranteed HIGH (≥2.48 V)':vc<=0.825?'Guaranteed LOW (≤0.83 V)':'Hysteresis Hold (0.83–2.48 V)';
+ setHw('ESP32 Input Pad',flt==='float34'?'<span class="badge-lo">GPIO 34 (Input-Only · No Pull-Up!)</span>':'<span class="badge-hi">GPIO 27 (3.3 V CMOS Schmitt)</span>','Probe @ t='+S.t0Cur.toFixed(2)+' s',`<strong>${vc.toFixed(2)} V</strong> · ${esc(zone)}`,'digitalRead()',dc?'<span class="badge-ok">1 (HIGH)</span>':'<span class="badge-lo">0 (LOW)</span>');
+ $('readout').textContent=`At t = ${S.t0Cur.toFixed(2)} s, V_GPIO = ${vc.toFixed(2)} V (${zone}) → digitalRead() = ${dc}. ${S.t0Hyst?'Schmitt hysteresis (0.83 V / 2.48 V) blocks ripple chatter ('+tr+' edges).':'Without hysteresis, ripple crossing 1.65 V causes '+tr+' chattering edges!'}`;
+ $('decTitle').textContent='3.3 V CMOS Threshold & Protection Summary';
+ $('decBody').innerHTML=`<p style="margin:6px 0;font-size:13.5px"><strong>VIL max:</strong> <code>0.825 V</code> · <strong>VIH min:</strong> <code>2.475 V</code> · <strong>Abs Max:</strong> <code>3.60 V</code> (${ov?'<span class="badge-lo">EXCEEDED!</span>':flt==='5v'?'<span class="badge-ok">5V × 20k/(10k+20k) = 3.33 V</span>':'Safe ≤ 3.30 V'})<br><strong>GPIO 34–39:</strong> Input-only pads—add an external <code>10 kΩ</code> pull-up to <code>3.3 V</code>.</p>`;
+ setCode(flt==='float34'?['// BUG: GPIO 34..39 have NO internal pull-ups!','pinMode(34, INPUT_PULLUP); // <-- Silently ignored!','int btn = digitalRead(34); // Floats randomly when open','// FIX: Use GPIO 27 OR wire external 10k pull-up to 3.3V']:flt==='5v'?['// 5.0V sensor -> 10k series (top) + 20k to GND (bottom)','// V_GPIO = 5.0V * 20k / (10k + 20k) = 3.33V (Safe!)','pinMode(27, INPUT);',`int level = digitalRead(27); // -> ${dc} (${dc?'HIGH':'LOW'})`]:['const uint8_t PIN = 27;   // Full GPIO w/ Schmitt input','pinMode(PIN, INPUT);      // VIH=2.48V, VIL=0.83V',`int s = digitalRead(PIN); // -> ${dc} (${dc?'HIGH':'LOW'})`],[1,2]);
+}
+
+function renderTab1(){
+ const fsig=S.t1Fsig,fs=S.t1Fs,nyq=2*fsig,aliased=fs<=nyq,k=Math.round(fsig/fs),fAl=fsig-k*fs,fAbs=Math.abs(fAl);
+ $('t1FsigLbl').textContent=`Signal f_sig: ${fsig} Hz`;$('t1FsLbl').textContent=`Sample Rate f_s: ${fs} Hz`;
+ $('t1Fsig').value=String(fsig);$('t1Fs').value=String(fs);
+ $('t1Zoh').setAttribute('aria-pressed',String(S.t1Zoh));$('t1Zoh').textContent='Zero-Order Hold: '+(S.t1Zoh?'ON':'OFF');
+
+ const bn=$('faultBanner');bn.hidden=!aliased;
+ if(aliased)bn.textContent=fs===nyq?`Critical Nyquist (f_s = 2·f_sig = ${nyq} Hz): Sine samples lock onto 1.65 V zero-crossings—amplitude & phase vanish!`:`Aliasing Active (f_s = ${fs} Hz ≤ ${nyq} Hz): True ${fsig} Hz sine folds into a ${fAbs} Hz${fAl<0?' phase-inverted':''} Phantom Alias Sine Wave!`;
+
+ const x0=78,w=662,yTop=34,h=188,yBot=222,vy=v=>yBot-(v/3.3)*h,vx=t=>x0+t*w;
+ let g=B(x0,yTop,w,h,6,C_CARD,C_BDR)+L(`M${x0} ${vy(1.65).toFixed(1)}H${x0+w}`,C_BDR,1.1,'4 4')+L(`M${vx(1).toFixed(1)} ${yTop}V${yBot}`,C_STR,1.4,'3 3')+
+  T(70,40,'3.30 V',C_SEC,11.5,'end')+T(70,132,'1.65 V',C_SEC,11.5,'end')+T(70,222,'0.00 V',C_SEC,11.5,'end');
+
+ let dT='';for(let i=0;i<=340;i++){const t=i/340;dT+=(i?'L':'M')+vx(t).toFixed(1)+' '+vy(1.65+1.32*Math.sin(2*Math.PI*fsig*t)).toFixed(1);}
+ g+=L(dT,C_DRV,aliased?1.6:2.4,aliased?'2 2':'');
+ if(aliased){let dA='';for(let i=0;i<=280;i++){const t=i/280;dA+=(i?'L':'M')+vx(t).toFixed(1)+' '+vy(1.65+1.32*Math.sin(2*Math.PI*fAl*t)).toFixed(1);}g+=L(dA,C_FLT,2.7,'7 4');}
+
+ const samps=Array.from({length:fs},(_,i)=>[i/fs,1.65+1.32*Math.sin(2*Math.PI*fsig*(i/fs))]);
+ if(S.t1Zoh){let dZ=`M${vx(0).toFixed(1)} ${vy(samps[0][1]).toFixed(1)}`;for(let i=1;i<fs;i++)dZ+=`H${vx(samps[i][0]).toFixed(1)}V${vy(samps[i][1]).toFixed(1)}`;g+=L(dZ+`H${vx(1).toFixed(1)}`,C_PULL,1.6);}
+ const yMid=vy(1.65).toFixed(1);
+ for(const [t,v] of samps){const xp=vx(t).toFixed(1),yp=vy(v).toFixed(1);g+=L(`M${xp} ${yMid}V${yp}`,C_STR,1.2)+`<circle cx="${xp}" cy="${yp}" r="${fs>40?3:4.2}" fill="${C_STR}"/>`;}
+ g+=T(x0,24,`N = ${fs} Samples on [0, 1.0 s) · t_i = i / ${fs}`,C_PRI,12,'start',700)+T(740,24,aliased?`Phantom Alias: ${fAl} Hz (k = ${k})`:`Nyquist Safe (${fs} Hz > ${nyq} Hz)`,aliased?C_FLT:C_PASS,12,'end',700);
+ for(const [t,lb,anc] of [[0,'0.00 s','start'],[0.25,'0.25 s','middle'],[0.5,'0.50 s','middle'],[0.75,'0.75 s','middle'],[1,'1.00 s (next)','end']])g+=T(vx(t),241,lb,C_SEC,11.5,anc);
+ g+=T(409,260,aliased?'Blue dotted = True f_sig · Crimson dashed = Phantom Alias through all N dots':'Amplitude is still continuous here—voltage quantization begins in Lesson 3',C_SEC,11.5,'middle');
+ $('stageSvg').innerHTML=g;
+
+ setHw('Window Sample Count',`<strong>N = ${fs}</strong> (<code>i = 0..${fs-1}</code> · NOT ${fs+1}!)`,'Nyquist Check (2·f_sig)',aliased?`<span class="badge-lo">Need &gt; ${nyq} Hz (Now ${fs} Hz)</span>`:`<span class="badge-ok">${fs} Hz &gt; ${nyq} Hz (${(fs/fsig).toFixed(1)} pts/cyc)</span>`,'Baseband Reconstruction',aliased?`<span class="badge-lo">|f_alias| = ${fAbs} Hz${fAl<0?' (Inverted)':''}</span>`:`<span class="badge-ok">True ${fsig} Hz</span>`);
+ $('readout').textContent=`Sampling ${fsig} Hz at f_s = ${fs} Hz takes N = ${fs} samples on [0, 1.0 s) at Δt = ${(1000/fs).toFixed(2)} ms (last at t_${fs-1} = ${((fs-1)/fs).toFixed(3)} s). `+(aliased?`With f_s ≤ ${nyq} Hz, k = round(${fsig}/${fs}) = ${k} folds ${fsig} Hz into f_alias = ${fAl} Hz!`:`Nyquist holds (f_s > ${nyq} Hz).`);
+ $('decTitle').textContent='Time-Only Discretization & Aliasing Math';
+ $('decBody').innerHTML=`<p style="margin:6px 0;font-size:13.5px"><strong>Instants:</strong> <code>t_i = i / ${fs} s</code> for <code>i = 0…${fs-1}</code>.<br><strong>Alias formula:</strong> <code>f_sig - round(f_sig/f_s)·f_s = ${fsig} - ${k}×${fs} = ${fAl} Hz</code>.<br><strong>Fix:</strong> Analog anti-alias filter below <code>f_s / 2 = ${(fs/2).toFixed(1)} Hz</code> before the ADC pin.</p>`;
+ setCode([`const uint32_t FS_HZ = ${fs}, PERIOD_US = ${Math.round(1e6/fs)};`,'uint32_t nextUs = micros();',`for (int i = 0; i < ${fs}; i++) { // Exact N = ${fs} samples on [0, 1.0 s)`,'  while ((int32_t)(micros() - nextUs) < 0) {}','  buf[i] = analogReadMilliVolts(34);','  nextUs += PERIOD_US;','}'],[0,2]);
+}
+
+function adcCode(mv,bits,mdl){
+ const lv=1<<bits,mx=lv-1;
+ if(mdl==='ideal')return clamp(Math.floor((mv/3300)*lv),0,mx);
+ if(mv<=130)return 0;if(mv>=3100)return mx;
+ const u=(mv-130)/2970;return clamp(Math.floor(clamp(u+0.035*u*u*(1-u),0,1)*lv),0,mx);
+}
+
+function renderTab2(){
+ const mv=S.t2Vin,bits=S.t2Bits,lv=1<<bits,mx=lv-1,mdl=S.t2Model,adc2=S.t2Fault==='adc2';
+ $('t2VinLbl').textContent=`Potentiometer V_in: ${mv} mV (${(mv/1000).toFixed(3)} V)`;
+ $('t2Vin').value=String(mv);$('t2Bits').value=String(bits);$('t2Model').value=mdl;$('t2Fault').value=S.t2Fault;
+ $('t2M1').disabled=mv<=0;$('t2P1').disabled=mv>=3300;
+
+ const bn=$('faultBanner');bn.hidden=!(adc2||(mdl==='esp32'&&(mv<130||mv>3100)));
+ if(adc2)bn.textContent='ADC2 + Wi-Fi Lockout: WiFi.begin() claims Classic ESP32 ADC2 (GPIO 0, 2, 4, 12–15, 25–27)—analogRead(25) fails! Use ADC1 (GPIO 32–39).';
+ else if(mdl==='esp32'&&mv<130)bn.textContent=`Classic ESP32 ADC_11db Dead-Zone (<130 mV): V_in = ${mv} mV reads raw code 0!`;
+ else if(mdl==='esp32'&&mv>3100)bn.textContent=`Classic ESP32 ADC_11db Saturation (>3100 mV): V_in = ${mv} mV clips early at ${mx}!`;
+
+ const raw=adc2?0:adcCode(mv,bits,mdl),idRaw=adcCode(mv,bits,'ideal'),lsb=3300/lv,naive=(raw/mx)*3300;
+ const calMv=adc2?0:(mdl==='ideal'?Math.round((raw+0.5)*lsb):(raw===0?128:raw===mx?3102:Math.round(clamp(mv,130,3100))));
+
+ const xL=68,wL=294,yT=34,hP=190,yB=224,vxL=v=>xL+(v/3300)*wL,vyL=c=>yB-(c/mx)*hP;
+ let g=B(xL,yT,wL,hP,6,C_CARD,C_BDR);
+ if(mdl==='esp32')g+=`<rect x="${xL+1}" y="${yT+1}" width="${(vxL(130)-xL).toFixed(1)}" height="${hP-2}" fill="${C_BGFLT}"/><rect x="${vxL(3100).toFixed(1)}" y="${yT+1}" width="${(xL+wL-vxL(3100)-1).toFixed(1)}" height="${hP-2}" fill="${C_BGFLT}"/>`;
+ g+=L(`M${xL} ${yB}L${xL+wL} ${yT}`,C_BDR,1.3,'4 4');
+ let dF='',sN=lv<=32?600:250;
+ for(let i=0;i<=sN;i++){const v=(i/sN)*3300,c=adcCode(v,bits,mdl),xp=vxL(v).toFixed(1),yp=vyL(c).toFixed(1);if(!i)dF=`M${xp} ${yp}`;else{if(c!==adcCode(((i-1)/sN)*3300,bits,mdl))dF+=`H${xp}V${yp}`;else if(i===sN)dF+=`H${xp}`;}}
+ g+=L(dF,adc2?C_HIZ:C_DRV,2.2,adc2?'4 4':'')+`<circle cx="${vxL(mv).toFixed(1)}" cy="${vyL(raw).toFixed(1)}" r="5" fill="${adc2?C_FLT:C_STR}"/>`+
+  T(xL,24,'Full SAR Curve (0–3.30 V)',C_PRI,12,'start',700)+T(60,40,String(mx),C_SEC,11.5,'end')+T(60,132,String(Math.round(mx/2)),C_SEC,11.5,'end')+T(60,224,'0',C_SEC,11.5,'end')+
+  T(xL,243,'0.0 V',C_SEC,11.5,'start')+T(xL+wL/2,243,'1.65 V',C_SEC,11.5,'middle')+T(xL+wL,243,'3.30 V',C_SEC,11.5,'end')+
+  T(xL+wL/2,260,adc2?'ADC2 LOCKED BY WI-FI!':mdl==='esp32'?'11dB: <0.13V dead · >3.10V sat':`Ideal Δ = ${lsb.toFixed(2)} mV`,adc2?C_FLT:C_SEC,11.5,'middle',600);
+
+ const xR=442,wR=298,locLsb=(mdl==='esp32'?2970:3300)/lv,span=Math.max(4.5*locLsb,6);
+ let vLo=mv-span,vHi=mv+span;if(vLo<0){vHi=Math.min(3300,vHi-vLo);vLo=0;}if(vHi>3300){vLo=Math.max(0,vLo-(vHi-3300));vHi=3300;}
+ let cLo=Math.max(0,adcCode(vLo,bits,mdl)-1),cHi=Math.min(mx,adcCode(vHi,bits,mdl)+1);
+ if(cHi-cLo<4){cLo=Math.max(0,raw-4);cHi=Math.min(mx,cLo+8);cLo=Math.max(0,cHi-8);}
+ const vxR=v=>xR+((v-vLo)/(vHi-vLo))*wR,vyR=c=>yB-((c-cLo)/Math.max(1,cHi-cLo))*hP;
+ g+=B(xR,yT,wR,hP,6,C_CARD,C_BDR);
+ let dZ='';for(let i=0;i<=300;i++){const v=vLo+(i/300)*(vHi-vLo),c=clamp(adcCode(v,bits,mdl),cLo,cHi),xp=vxR(v).toFixed(1),yp=vyR(c).toFixed(1);if(!i)dZ=`M${xp} ${yp}`;else{if(c!==clamp(adcCode(vLo+((i-1)/300)*(vHi-vLo),bits,mdl),cLo,cHi))dZ+=`H${xp}V${yp}`;else if(i===300)dZ+=`H${xp}`;}}
+ const xrC=vxR(mv),yrC=vyR(clamp(raw,cLo,cHi));
+ g+=L(dZ,adc2?C_HIZ:C_PULL,2.5,adc2?'4 4':'')+L(`M${xrC.toFixed(1)} ${yT}V${yB}`,C_STR,1.3,'3 3')+`<circle cx="${xrC.toFixed(1)}" cy="${yrC.toFixed(1)}" r="5" fill="${adc2?C_FLT:C_STR}"/>`+
+  T(xR,24,'Zoomed ±4 LSB Staircase Loupe',C_PRI,12,'start',700)+T(434,42,String(cHi),C_SEC,11.5,'end')+T(434,224,String(cLo),C_SEC,11.5,'end');
+ if(!adc2&&Math.abs(yrC-42)>22&&Math.abs(yrC-224)>22)g+=T(434,yrC+4,String(raw),C_STR,11.5,'end',700);
+ g+=T(xR,243,`${vLo.toFixed(1)} mV`,C_SEC,11.5,'start')+T(xR+wR/2,243,`${mv} mV`,C_STR,11.5,'middle',700)+T(xR+wR,243,`${vHi.toFixed(1)} mV`,C_SEC,11.5,'end')+
+  T(xR+wR/2,260,`1 LSB ≈ ${locLsb.toFixed(2)} mV · Nudge ±1 mV`,C_SEC,11.5,'middle');
+ $('stageSvg').innerHTML=g;
+
+ setHw(adc2?'GPIO 25 (ADC2)':'GPIO 34 (ADC1)',adc2?'<span class="badge-lo">Blocked by Wi-Fi!</span>':`<strong>${mv} mV</strong> (${bits}-bit SAR)`,'Raw ADC Code',`<strong>${raw}</strong> / ${mx} (<code>0x${raw.toString(16).toUpperCase().padStart(3,'0')}</code>)`,'Naive vs Calibrated',adc2?'<span class="badge-lo">ERR_TIMEOUT</span>':`Naive: ${naive.toFixed(0)} mV · <strong>Cal: ${calMv} mV</strong>`);
+ $('readout').textContent=adc2?'FAULT: ADC2 (GPIO 25) locks out when Wi-Fi is active on Classic ESP32! Move analog sensors to ADC1 (GPIO 32–39).':`V_in = ${mv} mV at ${bits}-bit (ideal LSB = ${lsb.toFixed(2)} mV) → raw = ${raw} (ideal ${idRaw}). Naive = ${naive.toFixed(1)} mV; eFuse analogReadMilliVolts(34) = ${calMv} mV.`;
+ let cells='<div class="bit-cells">';for(let b=11;b>=0;b--){const a=b<bits,v=a?((raw>>b)&1):0;cells+=`<div class="bit-cell${a?(v?' on':''):' dim'}"><small>B${b}</small>${a?v:'·'}</div>`;}
+ $('decTitle').textContent=`12-Bit SAR Register (Active: B${bits-1}..B0)`;
+ $('decBody').innerHTML=cells+`</div><div style="font-size:13px;color:var(--text-secondary)"><code>0b${raw.toString(2).padStart(bits,'0')}</code> · Step ≈ <code>${locLsb.toFixed(2)} mV</code>${bits<9?' · <em>(ESP32 HW: 9..12 bits; 3/4-bit for demo)</em>':''}</div>`;
+ setCode(adc2?['WiFi.begin(ssid, pass); // Locks Classic ESP32 ADC2!','int bad = analogRead(25); // <-- FAILS on ADC2!','// FIX: Use ADC1 (GPIO 32..39):','uint32_t mv = analogReadMilliVolts(34);']:[`analogReadResolution(${bits<9?12:bits}); // ESP32 HW: 9..12 bits`,'analogSetPinAttenuation(34, ADC_11db); // ~130..3100 mV',`int raw = analogRead(34);              // -> ${raw}`,`uint32_t mv = analogReadMilliVolts(34); // -> ${calMv} mV`],adc2?[0,1]:[2,3]);
+}
+
+function renderTab3(){
+ const dutyPct=S.t3Duty,freq=S.t3Freq,bits=S.t3Bits,load=S.t3Load,mx=1<<bits,fMax=80000000/mx,ovf=freq>fMax;
+ const hiTicks=Math.round((dutyPct/100)*mx),actD=hiTicks/mx;
+ $('t3DutyLbl').textContent=`Duty: ${dutyPct}% (${(actD*100).toFixed(2)}%)`;
+ $('t3Duty').value=String(dutyPct);$('t3Freq').value=String(freq);$('t3Bits').value=String(bits);$('t3Load').value=load;
+
+ const bn=$('faultBanner');bn.hidden=!ovf;
+ if(ovf)bn.textContent=`LEDC Clock Overflow: ${freq} Hz exceeds f_max = 80 MHz / 2^${bits} = ${fMax.toFixed(1)} Hz! ledcAttach() returns false. Lower bits or frequency.`;
+
+ const xL=68,wL=364,yT=34,hP=188,yB=222,vxL=ms=>xL+(ms/20)*wL,vyV=v=>yB-(v/3.3)*hP,Tms=1000/freq,tau=10;
+ let vMin=3.3*actD,vMax=3.3*actD;
+ if(actD>0&&actD<1){const ton=actD*Tms,toff=(1-actD)*Tms;if(Tms<0.05){const d=1.65*actD*(1-actD)*(Tms/tau);vMin-=d;vMax+=d;}else{const a=Math.exp(-ton/tau),b=Math.exp(-toff/tau);vMin=3.3*(1-a)*b/(1-a*b);vMax=3.3*(1-a)/(1-a*b);}}
+ const vRip=vMax-vMin;
+ let g=B(xL,yT,wL,hP,6,C_CARD,C_BDR)+T(xL,24,'Fixed 20.0 ms Scope Window',C_PRI,12,'start',700)+T(60,40,'3.3 V',C_SEC,11.5,'end')+T(60,131,'1.65V',C_SEC,11.5,'end')+T(60,222,'0.0 V',C_SEC,11.5,'end')+L(`M${xL} ${vyV(1.65).toFixed(1)}H${xL+wL}`,C_BDR,1,'4 4');
+
+ if(ovf)g+=L(`M${xL} ${yB}H${xL+wL}`,C_FLT,2.6,'6 4')+T(xL+wL/2,128,'TIMER OVERFLOW · PIN 0 V',C_FLT,12.5,'middle',700);
+ else if(freq<=2500){
+  let dP='',pY='';for(let i=0;i<=500;i++){const ms=(i/500)*20,ph=((ms/Tms)%1+1)%1,yp=(actD>=1?yT:actD<=0?yB:ph<actD?yT:yB).toFixed(1),xp=vxL(ms).toFixed(1);if(!i){dP=`M${xp} ${yp}`;pY=yp;}else if(yp!==pY){dP+=`H${xp}V${yp}`;pY=yp;}else if(i===500)dP+=`H${xp}`;}
+  g+=L(dP,load==='rc'?C_BDR:C_DRV,load==='rc'?1.3:2.1);
+ }else g+=`<rect x="${xL+1}" y="${yT+1}" width="${wL-2}" height="${hP-2}" fill="${C_SUB}" opacity="0.72"/>`+T(xL+wL/2,72,`Carrier Envelope: ${(freq/1000).toFixed(0)} kHz (${Math.round(freq*0.02)} cyc / 20 ms)`,C_DRV,11.5,'middle',700);
+
+ if(!ovf&&load==='rc'){
+  g+=L(`M${xL} ${vyV(3.3*actD).toFixed(1)}H${xL+wL}`,C_STR,1.3,'4 4');
+  if(freq<=2500){let dR='',ton=actD*Tms;for(let i=0;i<=300;i++){const ms=(i/300)*20,u=ms%Tms,vc=actD<=0?0:actD>=1?3.3:(u<=ton?3.3-(3.3-vMin)*Math.exp(-u/tau):vMax*Math.exp(-(u-ton)/tau));dR+=(i?'L':'M')+vxL(ms).toFixed(1)+' '+vyV(vc).toFixed(1);}g+=L(dR,C_PASS,2.7);}
+  else g+=`<rect x="${xL+1}" y="${vyV(vMax).toFixed(1)}" width="${wL-2}" height="${Math.max(2,vyV(vMin)-vyV(vMax)).toFixed(1)}" fill="${C_PASS}" opacity="0.35"/>`+L(`M${xL} ${vyV(3.3*actD).toFixed(1)}H${xL+wL}`,C_PASS,2.7);
+ }
+ const vf=load==='red'?2.0:3.0,iOn=(3.3-vf)/0.22,iAvg=ovf?0:actD*iOn,perS=Tms>=1?Tms.toFixed(1)+' ms':(1e6/freq).toFixed(0)+' µs';
+ g+=T(xL,241,'0 ms',C_SEC,11.5,'start')+T(xL+wL/2,241,'10.0 ms',C_SEC,11.5,'middle')+T(xL+wL,241,'20.0 ms',C_SEC,11.5,'end')+
+  T(xL+wL/2,260,load==='rc'?`RC DAC: V_avg = ${(3.3*actD).toFixed(2)} V · Ripple = ${(vRip*1000).toFixed(0)} mVpp`:`Pulsed 0 / 3.3 V · I_ON = ${iOn.toFixed(2)} mA · I_avg = ${iAvg.toFixed(2)} mA`,C_SEC,11.5,'middle',600);
+
+ const xR=498,wR=242,yCmp=yB-actD*hP,xFall=xR+actD*wR;
+ g+=B(xR,yT,wR,hP,6,C_CARD,C_BDR)+T(xR,24,`1-Period Timer Loupe (2^${bits})`,C_PRI,12,'start',700)+T(490,40,String(mx),C_SEC,11.5,'end')+T(490,222,'0',C_SEC,11.5,'end')+
+  L(`M${xR} ${yB}L${xR+wR} ${yT}`,C_BDR,1.5,'4 3')+L(`M${xR} ${yCmp.toFixed(1)}H${xR+wR}`,C_STR,1.4,'3 3');
+ if(!ovf)g+=L(actD<=0?`M${xR} ${yB}H${xR+wR}`:actD>=1?`M${xR} ${yT}H${xR+wR}`:`M${xR} ${yT}H${xFall.toFixed(1)}V${yB}H${xR+wR}`,C_PULL,2.6);
+ g+=T(xR,241,'0',C_SEC,11.5,'start')+T(xR+wR/2,241,'T/2',C_SEC,11.5,'middle')+T(xR+wR,241,`T=${perS}`,C_SEC,11.5,'end')+T(xR+wR/2,260,`${hiTicks} / ${mx} ticks (${(actD*100).toFixed(2)}%)`,C_STR,11.5,'middle',700);
+ $('stageSvg').innerHTML=g;
+
+ const cie=ovf?0:Math.pow(actD,1/2.2),sw=load==='red'?`rgba(239,68,68,${(0.08+0.92*cie).toFixed(2)})`:load==='blue'?`rgba(56,189,248,${(0.08+0.92*cie).toFixed(2)})`:`rgba(34,197,94,${(0.12+0.88*actD).toFixed(2)})`;
+ setHw('LEDC Clock Budget',ovf?`<span class="badge-lo">${freq} Hz &gt; ${fMax.toFixed(0)} Hz!</span>`:`<span class="badge-ok">f_max = ${fMax>=1000?(fMax/1000).toFixed(1)+' kHz':fMax.toFixed(0)+' Hz'}</span>`,'GPIO 18 Pin','<strong>0.0 V / 3.3 V ONLY</strong>',load==='rc'?'RC DAC (fc=15.9 Hz)':'LED Current & Eye',load==='rc'?`<strong>${(3.3*actD).toFixed(2)} V</strong> ± ${(vRip*500).toFixed(0)} mV`:`I_avg <strong>${iAvg.toFixed(2)} mA</strong> · Eye <strong>${(cie*100).toFixed(0)}%</strong>`);
+ $('readout').textContent=ovf?`OVERFLOW: 80 MHz / 2^${bits} = ${fMax.toFixed(1)} Hz max!`:load==='rc'?`10 kΩ + 1 µF (τ = 10 ms) smooths ${freq} Hz PWM to ${(3.3*actD).toFixed(2)} V average with ${(vRip*1000).toFixed(0)} mVpp ripple.`:`${load==='red'?'Red LED (Vf=2.0V)':'Blue LED (Vf=3.0V—only 0.3V headroom!)'} pulses ${iOn.toFixed(2)} mA when HIGH, averaging ${iAvg.toFixed(2)} mA (${(cie*100).toFixed(0)}% CIE γ=2.2 brightness).`;
+ $('decTitle').textContent=load==='rc'?'External RC DAC Filter Response':'CIE Gamma (D^(1/2.2)) Brightness Swatch';
+ $('decBody').innerHTML=`<div class="swatch-row"><span class="led-swatch" style="background:${sw}"></span><div style="font-size:13.5px"><strong>Duty:</strong> <code>${(actD*100).toFixed(2)}%</code> (${hiTicks}/${mx})<br><strong>${load==='rc'?'V_C(t) Span:':'Eye Perceived:'}</strong> <code>${load==='rc'?`${vMin.toFixed(2)}..${vMax.toFixed(2)} V`:`${(cie*100).toFixed(1)}%`}</code>${!ovf&&freq<45&&load!=='rc'?' · <span class="badge-lo">Visible Flicker (&lt;45 Hz)</span>':''}</div></div>`;
+ setCode([`// Core 3.x LEDC (f_max = 80 MHz / 2^${bits} = ${fMax.toFixed(0)} Hz)`,`bool ok = ledcAttach(18, ${freq}, ${bits}); // ${ovf?'FALSE (Overflow!)':'true'}`,`ledcWrite(18, ${hiTicks}); // ${hiTicks} / ${mx} ticks (${(actD*100).toFixed(2)}%)`],ovf?[1]:[1,2]);
+}
+
+function renderTab4(){
+ const pct=S.t4Pct,vIn=(pct/100)*3.3,raw=adcCode(Math.round(vIn*1000),12,S.t4Adc);
+ const [duty,fm]=S.t4Map==='255'?[raw>>4,'raw >> 4']:S.t4Map==='256'?[Math.round(raw*256/4095),'(raw * 256 + 2047) / 4095']:S.t4Map==='rev'?[256-Math.round(raw*256/4095),'256 - (raw * 256 + 2047) / 4095']:[Math.round(Math.pow(raw/4095,2.2)*256),'gammaLUT[raw >> 4]'];
+ const actD=duty/256,eye=Math.pow(actD,1/2.2);
+ $('dialPtr').style.transform=`rotate(${(-135+pct*2.7).toFixed(1)}deg)`;
+ $('dial').setAttribute('aria-valuenow',String(pct));$('dial').setAttribute('aria-valuetext',`${pct} percent (${vIn.toFixed(2)} V)`);
+ $('t4DialLbl').textContent=`Knob: ${pct}% (${vIn.toFixed(2)} V)`;$('t4Map').value=S.t4Map;$('t4Adc').value=S.t4Adc;
+
+ const bn=$('faultBanner');bn.hidden=!(S.t4Map==='255'&&pct===100);
+ if(!bn.hidden)bn.textContent='Off-By-One Max Duty (255 / 256 = 99.61%): 4095 >> 4 = 255 leaves a 1-tick LOW glitch every period! Select 0..256 for true 100% DC HIGH.';
+
+ const cd=(x,w,t1,t2,t3,t4,hi=false)=>B(x,18,w,96,7,hi?C_BGPASS:C_SUB,hi?C_PASS:C_BDR,hi?1.8:1)+T(x+10,38,t1,C_PRI,12,'start',700)+T(x+10,59,t2,C_SEC,11.5)+T(x+10,80,t3,C_PRI,12,'start',700)+T(x+10,101,t4,C_PULL,11.5,'start',600);
+ let g=cd(18,164,'1 · Potentiometer','10 kΩ Divider',`Knob: ${pct}%`,`V_in = ${vIn.toFixed(2)} V`)+L('M182 66H198 M193 61L199 66L193 71',C_PULL,2)+
+  cd(200,164,'2 · GPIO 34 (ADC1)',S.t4Adc==='esp32'?'12-bit · ADC_11db':'12-bit · Ideal SAR',`raw = ${raw} / 4095`,`0x${raw.toString(16).toUpperCase().padStart(3,'0')}`)+L('M364 66H382 M377 61L383 66L377 71',C_PULL,2)+
+  cd(384,174,'3 · ESP32 CPU Map',S.t4Map==='255'?'Shift: raw >> 4':S.t4Map==='256'?'Scale 0..256':S.t4Map==='rev'?'Inverted':'Gamma 2.2 LUT',`duty = ${duty} / 256`,duty===255&&S.t4Map==='255'?'Max = 99.61%!':duty===256?'Full-ON HIGH!':'8-bit Compare')+L('M558 66H574 M569 61L575 66L569 71',C_PULL,2)+
+  cd(576,164,'4 · GPIO 18 (LEDC)','5 kHz · 8-bit',`Duty: ${(actD*100).toFixed(2)}%`,`Eye: ${(eye*100).toFixed(0)}% bright`,duty===256);
+
+ const xW=68,wW=376,yWT=148,hW=88,yWB=236;
+ g+=B(xW,yWT,wW,hW,6,C_CARD,C_BDR)+T(xW,139,'GPIO 18 · 5 kHz Output (2 Periods = 400 µs)',C_PRI,12,'start',700)+T(60,157,'3.3 V',C_SEC,11.5,'end')+T(60,235,'0.0 V',C_SEC,11.5,'end');
+ const vPw=duty===255?(wW/2)-5:(wW/2)*actD;
+ g+=L(duty<=0?`M${xW} ${yWB}H${xW+wW}`:duty>=256?`M${xW} ${yWT}H${xW+wW}`:`M${xW} ${yWT}H${(xW+vPw).toFixed(1)}V${yWB}H${(xW+wW/2).toFixed(1)}V${yWT}H${(xW+wW/2+vPw).toFixed(1)}V${yWB}H${xW+wW}`,duty===256?C_PASS:C_DRV,2.5);
+ if(duty===255)g+=T(xW+wW/2,196,'255/256: 1-tick LOW glitch!',C_FLT,11.5,'middle',700);
+ else if(duty===256)g+=T(xW+wW/2,196,'256/256: True 100% DC HIGH!',C_PASS,11.5,'middle',700);
+ g+=T(xW,256,'0 µs',C_SEC,11.5,'start')+T(xW+wW/2,256,'200 µs',C_SEC,11.5,'middle')+T(xW+wW,256,'400 µs',C_SEC,11.5,'end');
+
+ const xC=504,wC=236;
+ g+=B(xC,yWT,wC,hW,6,C_CARD,C_BDR)+T(xC,139,'Duty (--) vs Eye (—)',C_PRI,12,'start',700)+T(496,157,'100%',C_SEC,11.5,'end')+T(496,235,'0%',C_SEC,11.5,'end');
+ let dDu='',dEy='';for(let i=0;i<=80;i++){const u=i/80,r=adcCode(u*3300,12,S.t4Adc),dv=S.t4Map==='255'?(r>>4)/256:S.t4Map==='256'?Math.round(r*256/4095)/256:S.t4Map==='rev'?(256-Math.round(r*256/4095))/256:Math.round(Math.pow(r/4095,2.2)*256)/256,ev=Math.pow(dv,1/2.2),xp=(xC+u*wC).toFixed(1);dDu+=(i?'L':'M')+xp+' '+(yWB-dv*hW).toFixed(1);dEy+=(i?'L':'M')+xp+' '+(yWB-ev*hW).toFixed(1);}
+ g+=L(dDu,C_PULL,1.8,'4 3')+L(dEy,C_PASS,2.3)+`<circle cx="${(xC+(pct/100)*wC).toFixed(1)}" cy="${(yWB-eye*hW).toFixed(1)}" r="4.5" fill="${C_STR}"/>`+
+  T(xC,256,'0%',C_SEC,11.5,'start')+T(xC+wC/2,256,`Knob ${pct}%`,C_STR,11.5,'middle',700)+T(xC+wC,256,'100%',C_SEC,11.5,'end');
+ $('stageSvg').innerHTML=g;
+
+ setHw('Wiper → GPIO 34',`<strong>${vIn.toFixed(2)} V</strong> → <code>${raw}</code>`,'CPU Mapped Duty',`<strong>${duty} / 256</strong> (<code>${(actD*100).toFixed(2)}%</code>)`,'Eye Brightness',`<strong>${(eye*100).toFixed(1)}%</strong> · V_avg ${(3.3*actD).toFixed(2)} V`);
+ $('readout').textContent=`Knob ${pct}% (${vIn.toFixed(2)} V) → ADC ${raw}/4095 → ${fm} = ${duty}/256 (${(actD*100).toFixed(2)}% duty, ${(eye*100).toFixed(1)}% eye brightness).`;
+ $('decTitle').textContent='255 vs 256 Full-ON & Gamma Correction';
+ $('decBody').innerHTML='<p style="margin:6px 0;font-size:13.5px"><strong>255 vs 256:</strong> 8-bit LEDC counts <code>256</code> ticks; <code>255</code> is <code>99.61%</code> while <code>256</code> latches solid <code>100%</code> HIGH.<br><strong>Gamma 2.2:</strong> Pre-curving duty as <code>(raw/4095)^2.2</code> makes perceived LED brightness track knob rotation linearly.</p>';
+ setCode(['void setup() {','  analogReadResolution(12);','  ledcAttach(18, 5000, 8); // Core 3.x: GPIO 18, 5 kHz, 8-bit','}','void loop() {',`  int raw = analogRead(34); // -> ${raw}`,`  uint32_t duty = ${fm}; // -> ${duty}`,`  ledcWrite(18, duty);      // ${(actD*100).toFixed(2)}%`,'}'],[2,6,7]);
+}
+
+function renderTab5(){
+ const ang=S.t5Ang,bits=S.t5Bits,wide=S.t5Range==='wide',pwr=S.t5Pwr,minU=wide?500:1000,maxU=wide?2500:2000;
+ const mx=1<<bits,tUs=20000/mx,idUs=minU+(ang/180)*(maxU-minU),ticks=Math.round(idUs/tUs),acUs=ticks*tUs;
+ const acAng=clamp(((acUs-minU)/(maxU-minU))*180,0,180),stCnt=Math.round((maxU-minU)/tUs),stDeg=180/stCnt;
+ $('t5AngLbl').textContent=`Target Angle: ${ang}°`;$('t5Ang').value=String(ang);$('t5Bits').value=String(bits);$('t5Range').value=S.t5Range;$('t5Pwr').value=pwr;
+
+ const bn=$('faultBanner');bn.hidden=pwr==='ok'&&bits!==8;
+ if(pwr==='v33')bn.textContent='BROWNOUT RESET FAULT: Servos pull 500–900 mA surge current! Wiring Servo V+ to ESP32 3.3 V collapses VDD below 2.43 V and reboots the ESP32.';
+ else if(pwr==='nognd')bn.textContent='MISSING SHARED GND: External 5 V ground is NOT connected to ESP32 GND—GPIO 18 pulses float unreferenced!';
+ else if(bits===8)bn.textContent=`Coarse 8-Bit Servo Steps: 1 tick = 78.13 µs leaves only ${stCnt} steps across ${minU/1000}–${maxU/1000} ms (~${stDeg.toFixed(1)}° jumps)!`;
+
+ const xL=68,wL=412,xp20=xL+(acUs/20000)*wL,vx3=u=>xL+(u/3000)*wL;
+ let g=B(xL,34,wL,82,6,C_CARD,C_BDR)+T(xL,25,'Full 50 Hz Servo Frame (20.0 ms Period)',C_PRI,12,'start',700)+T(60,44,'3.3 V',C_SEC,11.5,'end')+T(60,114,'0.0 V',C_SEC,11.5,'end');
+ if(pwr==='v33')g+=L(`M${xL} 38H${xp20.toFixed(1)}L${(xp20+18).toFixed(1)} 92L${(xp20+42).toFixed(1)} 114H${xL+wL}`,C_FLT,2.5)+T(xL+wL/2,78,'VDD3P3 DIP → BROWNOUT RESET!',C_FLT,12,'middle',700);
+ else g+=L(`M${xL} 38H${xp20.toFixed(1)}V114H${xL+wL}`,pwr==='nognd'?C_HIZ:C_DRV,2.4,pwr==='nognd'?'5 3':'')+T(xL+wL*0.58,80,`Idle LOW = ${(20-acUs/1000).toFixed(2)} ms (${(100-acUs/200).toFixed(1)}% of frame)`,C_SEC,11.5,'middle');
+ g+=T(xL,133,'0 ms',C_SEC,11.5,'start')+T(xL+wL/2,133,'10.0 ms',C_SEC,11.5,'middle')+T(xL+wL,133,'20.0 ms',C_SEC,11.5,'end')+
+  B(xL,164,wL,74,6,C_CARD,C_BDR)+T(xL,155,`Pulse Magnifier (0–3.0 ms · ${stCnt} steps in range)`,C_PRI,12,'start',700)+T(60,174,'3.3 V',C_SEC,11.5,'end')+T(60,236,'0.0 V',C_SEC,11.5,'end')+
+  `<rect x="${vx3(minU).toFixed(1)}" y="165" width="${(vx3(maxU)-vx3(minU)).toFixed(1)}" height="72" fill="${C_SUB}" opacity="0.75"/>`;
+ if(bits<=10)for(let tk=Math.ceil(minU/tUs);tk<=Math.floor(maxU/tUs);tk++)g+=L(`M${vx3(tk*tUs).toFixed(1)} 165V237`,C_BDR,1);
+ g+=L(`M${vx3(idUs).toFixed(1)} 164V238`,C_STR,1.5,'3 3')+L(`M${xL} 170H${vx3(acUs).toFixed(1)}V236H${xL+wL}`,pwr==='ok'?C_PULL:C_FLT,2.6,pwr==='nognd'?'4 3':'');
+ for(const [ms,lb,anc] of [[0,'0.0','start'],[500,'0.5','middle'],[1000,'1.0','middle'],[1500,'1.5','middle'],[2000,'2.0','middle'],[2500,'2.5','middle'],[3000,'3.0 ms','end']])g+=T(vx3(ms),256,lb,C_SEC,11.5,anc);
+
+ const cx=622,cy=160,r=72,hp=(d,l)=>[cx+l*Math.cos(Math.PI*(1-d/180)),cy-l*Math.sin(Math.PI*(1-d/180))];
+ const [ix,iy]=hp(ang,r-4),[ax,ay]=hp(pwr==='ok'?acAng:(pwr==='v33'?12:135),r-4);
+ g+=B(504,34,236,204,6,C_CARD,C_BDR)+T(504,25,'SG90 / MG90S Servo Horn',C_PRI,12,'start',700)+L(`M${cx-r} ${cy}A${r} ${r} 0 0 1 ${cx+r} ${cy}`,C_BDR,2,'4 4')+
+  T(530,164,'0°',C_SEC,11.5,'middle',700)+T(cx,74,'90°',C_SEC,11.5,'middle',700)+T(714,164,'180°',C_SEC,11.5,'middle',700)+
+  L(`M${cx} ${cy}L${ix.toFixed(1)} ${iy.toFixed(1)}`,C_STR,2,'4 3')+L(`M${cx} ${cy}L${ax.toFixed(1)} ${ay.toFixed(1)}`,pwr==='ok'?C_PASS:C_FLT,5.5)+`<circle cx="${cx}" cy="${cy}" r="7" fill="${C_PRI}"/>`+
+  T(cx,194,`Target: ${ang}° (${idUs.toFixed(0)} µs)`,C_STR,11.5,'middle',700)+
+  T(cx,216,pwr==='ok'?`Actual: ${acAng.toFixed(1)}° (${acUs.toFixed(0)} µs)`:pwr==='v33'?'FAULT: MCU Rebooting!':'FAULT: Floating Signal!',pwr==='ok'?C_PASS:C_FLT,11.5,'middle',700)+
+  T(cx,256,`Tick #${ticks} / ${mx} · Step ≈ ${stDeg.toFixed(2)}°`,C_SEC,11.5,'middle',600);
+ $('stageSvg').innerHTML=g;
+
+ setHw('50 Hz Pulse',`<strong>${(acUs/1000).toFixed(3)} ms</strong> / 20 ms (<code>${(acUs/200).toFixed(2)}%</code>)`,`${bits}-Bit Resolution`,`<strong>${tUs.toFixed(2)} µs/tick</strong> · <code>${stCnt}</code> steps`,'Power Wiring',pwr==='ok'?'<span class="badge-ok">Ext 5 V + Shared GND</span>':pwr==='v33'?'<span class="badge-lo">3.3 V Brownout!</span>':'<span class="badge-lo">Missing GND!</span>');
+ $('readout').textContent=pwr==='ok'?`Target ${ang}° (${idUs.toFixed(1)} µs) quantizes at ${bits}-bit LEDC to tick ${ticks} = ${acUs.toFixed(1)} µs → horn angle ${acAng.toFixed(2)}° (error ${(acAng-ang).toFixed(2)}°).`:`FAULT: ${pwr==='v33'?'Power servos from an external 5 V ≥1 A supply, never the ESP32 3.3 V pin!':'Tie external 5 V GND to ESP32 GND!'}`;
+ $('decTitle').textContent='Servo Pulse Math (Pulse Width, Not Duty %)';
+ $('decBody').innerHTML=`<p style="margin:6px 0;font-size:13.5px"><strong>Window:</strong> <code>${minU}..${maxU} µs</code> inside <code>20,000 µs</code> (<code>${(minU/200).toFixed(1)}%..${(maxU/200).toFixed(1)}%</code> duty).<br><strong>Ticks:</strong> <code>round(us × 2^${bits} / 20000) = ${ticks}</code> (<code>${tUs.toFixed(2)} µs/tick</code>).</p>`;
+ setCode(['// Ext 5V -> Servo V+, Shared GND -> ESP32 GND, PWM -> GPIO 18',`ledcAttach(18, 50, ${bits}); // 50 Hz, ${bits}-bit (${mx} ticks)`,`uint32_t us = map(${ang}, 0, 180, ${minU}, ${maxU}); // ${Math.round(idUs)} us`,`uint32_t ticks = (us * ${mx}UL + 10000) / 20000; // -> ${ticks}`,`ledcWrite(18, ticks); // ${acUs.toFixed(1)} us (${acAng.toFixed(1)} deg)`],[1,3,4]);
+}
+
+function updatePoeb(){
+ const p=POEB[S.tab],ch=S.poeb[S.tab],fb=$('poebFb');
+ $('poebOpts').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===ch)));
+ fb.textContent=ch<0?'Choose a prediction above, then verify it live on the diagram.':p.fb[ch];
+ fb.className=ch===p.ans?'poeb-fb pass':'poeb-fb';
+}
+function buildPoeb(idx){
+ const p=POEB[idx];$('poebQ').textContent=p.q;
+ $('poebOpts').innerHTML=p.opts.map((o,i)=>`<button type="button" data-opt="${i}" aria-pressed="false">${esc(o)}</button>`).join('');
+ $('poebOpts').querySelectorAll('button').forEach(b=>{b.onclick=()=>{S.poeb[idx]=+b.dataset.opt;updatePoeb();};});
+ updatePoeb();
+}
+function update(){
+ $('tabTitle').textContent=TAB_META[S.tab][0];$('tabHint').textContent=TAB_META[S.tab][1];
+ [renderTab0,renderTab1,renderTab2,renderTab3,renderTab4,renderTab5][S.tab]();syncPan();
+}
+
+const tabs=Array.from(document.querySelectorAll('[role="tab"]'));
+function setTab(idx,focusTab=false){
+ S.tab=(idx+tabs.length)%tabs.length;
+ tabs.forEach((t,i)=>{const sel=i===S.tab;t.setAttribute('aria-selected',String(sel));t.tabIndex=sel?0:-1;if(sel&&focusTab)t.focus();$('ctrlGrp'+i).hidden=!sel;});
+ $('panel').setAttribute('aria-labelledby','tab-'+S.tab);$('plotRegion').scrollLeft=0;
+ $('lessonStat').textContent=`Lesson ${S.tab+1} of 6`;
+ const pB=$('prevLesson'),nB=$('nextLesson');pB.disabled=S.tab===0;nB.disabled=S.tab===tabs.length-1;
+ if(document.activeElement===pB&&pB.disabled)nB.focus();
+ if(document.activeElement===nB&&nB.disabled)pB.focus();
+ buildPoeb(S.tab);update();
+}
+tabs.forEach((t,i)=>{
+ t.onclick=()=>setTab(i,false);
+ t.onkeydown=e=>{if(e.key==='ArrowRight'){e.preventDefault();setTab(i+1,true);}else if(e.key==='ArrowLeft'){e.preventDefault();setTab(i-1,true);}else if(e.key==='Home'){e.preventDefault();setTab(0,true);}else if(e.key==='End'){e.preventDefault();setTab(tabs.length-1,true);}};
+});
+$('prevLesson').onclick=()=>{if(S.tab>0)setTab(S.tab-1,false);};
+$('nextLesson').onclick=()=>{if(S.tab<tabs.length-1)setTab(S.tab+1,false);};
+
+$('t0Sig').onchange=e=>{S.t0Sig=e.target.value;update();};
+$('t0Dc').oninput=e=>{S.t0Dc=+e.target.value;update();};
+$('t0Hyst').onclick=()=>{S.t0Hyst=!S.t0Hyst;update();};
+$('t0Fault').onchange=e=>{S.t0Fault=e.target.value;update();};
+$('t0DivFix').onclick=()=>{S.t0Div=!S.t0Div;update();};
+
+$('t1Fsig').oninput=e=>{S.t1Fsig=+e.target.value;update();};
+$('t1Fs').oninput=e=>{S.t1Fs=+e.target.value;update();};
+$('t1Zoh').onclick=()=>{S.t1Zoh=!S.t1Zoh;update();};
+$('t1PreOk').onclick=()=>{S.t1Fsig=4;S.t1Fs=16;update();};
+$('t1PreAl').onclick=()=>{S.t1Fsig=9;S.t1Fs=10;update();};
+
+$('t2Vin').oninput=e=>{S.t2Vin=+e.target.value;update();};
+const stepVin=d=>{S.t2Vin=clamp(S.t2Vin+d,0,3300);update();if(document.activeElement===$('t2M1')&&$('t2M1').disabled)$('t2P1').focus();if(document.activeElement===$('t2P1')&&$('t2P1').disabled)$('t2M1').focus();};
+$('t2M1').onclick=()=>stepVin(-1);$('t2P1').onclick=()=>stepVin(1);
+$('t2Bits').onchange=e=>{S.t2Bits=+e.target.value;update();};
+$('t2Model').onchange=e=>{S.t2Model=e.target.value;update();};
+$('t2Fault').onchange=e=>{S.t2Fault=e.target.value;update();};
+
+$('t3Duty').oninput=e=>{S.t3Duty=+e.target.value;update();};
+$('t3Freq').onchange=e=>{S.t3Freq=+e.target.value;update();};
+$('t3Bits').onchange=e=>{S.t3Bits=+e.target.value;update();};
+$('t3Load').onchange=e=>{S.t3Load=e.target.value;update();};
+
+const dial=$('dial'),setDial=p=>{S.t4Pct=clamp(Math.round(p),0,100);update();};
+dial.onkeydown=e=>{const m={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:10,PageDown:-10};if(e.key in m){e.preventDefault();setDial(S.t4Pct+m[e.key]);}else if(e.key==='Home'){e.preventDefault();setDial(0);}else if(e.key==='End'){e.preventDefault();setDial(100);}};
+dial.onpointerdown=e=>{dial.focus();dial.setPointerCapture(e.pointerId);const mv=ev=>{const r=dial.getBoundingClientRect();let deg=Math.atan2(ev.clientY-(r.top+r.height/2),ev.clientX-(r.left+r.width/2))*180/Math.PI+90;if(deg>180)deg-=360;setDial(((clamp(deg,-135,135)+135)/270)*100);};mv(e);dial.onpointermove=mv;dial.onpointerup=()=>{dial.onpointermove=null;};};
+$('t4P0').onclick=()=>setDial(0);$('t4P50').onclick=()=>setDial(50);$('t4P100').onclick=()=>setDial(100);
+$('t4Map').onchange=e=>{S.t4Map=e.target.value;update();};
+$('t4Adc').onchange=e=>{S.t4Adc=e.target.value;update();};
+
+$('t5Ang').oninput=e=>{S.t5Ang=+e.target.value;update();};
+$('t5Bits').onchange=e=>{S.t5Bits=+e.target.value;update();};
+$('t5Range').onchange=e=>{S.t5Range=e.target.value;update();};
+$('t5Pwr').onchange=e=>{S.t5Pwr=e.target.value;update();};
+
+const plot=$('plotRegion'),panBar=$('panBar'),panL=$('panLeft'),panR=$('panRight');
+function syncPan(){const lim=plot.scrollWidth-plot.clientWidth;panBar.hidden=lim<2;panL.disabled=plot.scrollLeft<=1;panR.disabled=plot.scrollLeft>=lim-1;}
+panL.onclick=()=>plot.scrollBy({left:-plot.clientWidth*.75,behavior:'smooth'});
+panR.onclick=()=>plot.scrollBy({left:plot.clientWidth*.75,behavior:'smooth'});
+plot.addEventListener('scroll',syncPan);
+if(typeof ResizeObserver!=='undefined'){const ro=new ResizeObserver(syncPan);ro.observe(plot);ro.observe($('stageSvg'));}
+setTab(0,false);
+})();
+</script>
+</body>
+</html>

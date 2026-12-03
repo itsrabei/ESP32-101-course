@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SPI lab · Version 2</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f6fa;color:#172737;font:18px/1.5 "Segoe UI",sans-serif;margin:0}main{max-width:880px;margin:24px auto;padding:clamp(16px,4vw,34px);background:white;border:1px solid #c9d7e3;border-radius:14px}h1{font-size:clamp(27px,4vw,40px);margin:0}h2{font-size:24px;margin-bottom:4px}p{margin:8px 0 18px}button,select{font:inherit;color:#183749;background:white;border:1px solid #8599ab;border-radius:7px;padding:6px 10px;margin:4px}button{cursor:pointer}button[aria-pressed=true]{background:#184f83;color:white}label{display:inline-block;margin-right:12px}svg{width:100%;min-width:650px;display:block}svg text{font:600 15px "Segoe UI",sans-serif;fill:#173e65}output{display:block;background:#eef4fa;padding:12px;margin:12px 0;color:#173e65;border-left:4px solid #176590}summary{cursor:pointer;padding:8px 0}#answer{margin:.4em 0}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}nav button{margin:0;font-size:16px;line-height:1.25;min-height:46px}button:focus-visible,select:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #985016;outline-offset:2px}#controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:12px}.scroll{overflow-x:auto;border:1px solid #c9d7e3;border-radius:8px;background:#f8fbfd}@media(max-width:660px){main{margin:0;border:0;border-radius:0}nav{grid-template-columns:1fr 1fr}.scroll:after{content:"Swipe to see the full trace →";display:block;position:sticky;left:0;padding:4px 8px;font-size:14px;color:#42576a}}
+
+.protocols{display:flex;gap:6px;margin-bottom:18px}.protocols a{font:600 15px/1.3 "Segoe UI",sans-serif;color:#184f83;padding:8px 14px;border-radius:6px;text-decoration:underline;text-underline-offset:3px}.protocols a[aria-current]{background:#eef4fa;text-decoration:none;box-shadow:inset 0 -3px #184f83}
+main nav,#lesson nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-bottom:16px;border-bottom:1px solid #c9d7e3}
+main nav button,#lesson nav button{margin:0;font-size:16px;line-height:1.25;min-height:46px}
+#lc,#controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#lc label,#controls label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
+#lc label select,#controls label select{max-width:100%;margin:0}
+main button,main select{min-height:42px}main button:disabled{opacity:.5;cursor:default}
+main details{border-top:1px solid #c9d7e3;padding-top:6px}main summary{font-weight:600;color:#184f83;cursor:pointer}
+main :focus-visible{outline:3px solid #985016;outline-offset:2px}
+.scroll:after{display:none!important}.pan{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:5px 0}.pan[hidden]{display:none}.pan span{font-size:15px}.pan button,#lesson .pan button{margin:0;width:44px;font-size:20px}
+@media(max-width:680px){main nav,#lesson nav{grid-template-columns:1fr 1fr}#lc,#controls{align-items:flex-end}#lc label,#controls label{flex-direction:column;align-items:flex-start;font-size:16px}main button,main select{min-height:44px}#lc details{max-width:100%}}
+</style><main><div class="protocols" role="navigation" aria-label="Protocol lessons"><a href="interactivei2c-v2.html">I²C</a><a href="interactiveuart-v2.html">UART</a><a href="interactivespi-v2.html" aria-current="page">SPI</a></div><h1>SPI on the classic ESP32</h1><p>The ESP32 drives the clock (SCLK), sends on MOSI and receives on MISO. Each peripheral has its own chip-select (CS) line.</p><nav aria-label="Demonstrations"></nav><h2 id="title"></h2><p id="hint"></p><div id="controls"></div><div class="scroll" tabindex="0" role="region" aria-label="Signal diagram"><svg viewBox="0 0 760 215" role="img" aria-label="SPI logic trace"></svg></div><output aria-live="polite"></output><details><summary></summary><p id="answer"></p></details></main>
+<script>
+const $=selector=>document.querySelector(selector);
+const lessons=[
+ ['Select a device','Switch devices. Which chip-select line goes LOW during the transfer?','Can both peripherals share the clock?','Yes. SCLK, MOSI and MISO are shared. Each peripheral needs its own CS line. Keep every unused CS HIGH, so only the selected device drives MISO.'],
+ ['Exchange a byte','Read left to right, most significant bit first. Dots mark rising-edge samples in mode 0.','How many clocks exchange a byte in each direction?','Eight. MOSI carries the outgoing byte while MISO carries the incoming byte. SPI is full-duplex.'],
+ ['Choose a mode','Compare the two clock edges. The dot marks when the receiver reads MOSI.','Which modes sample on a rising edge?','Modes 0 and 3. Rising is the first edge in mode 0 and the second in mode 3.'],
+ ['Count clock cycles','Double the clock rate and compare where the eighth cycle ends.','What happens to transfer time if the clock rate doubles?','Eight clock cycles take half as long. Chip-select timing and software can add overhead.']
+];
+let page=0,step=0;
+const state={tx:165,rx:60,mhz:1,mode:0,device:'Display'};
+const hex=v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0');
+function select(label,key,values,format=String){
+ const wrap=document.createElement('label'),field=document.createElement('select');
+ wrap.append(label+' ',field);$('#controls').append(wrap);
+ for(const value of values)field.add(new Option(format(value),value));
+ field.value=state[key];field.onchange=()=>{state[key]=typeof values[0]==='number'?Number(field.value):field.value;draw()};
+}
+function button(parent,label,action){const b=document.createElement('button');b.textContent=label;b.onclick=action;parent.append(b);return b}
+lessons.forEach(([label],i)=>button($('nav'),(i+1)+' · '+label,()=>{page=i;step=0;render()}));
+function render(){
+ const [title,hint,q,a]=lessons[page];$('#title').textContent=title;$('#hint').textContent=hint;$('summary').textContent=q;$('#answer').textContent=a;$('details').open=false;
+ [...$('nav').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===page));
+ $('#controls').replaceChildren();
+ if(page===0)select('Peripheral','device',['Display','Sensor']);
+ if(page===1){select('Transmit byte','tx',[0,1,60,128,165,255],hex);select('Return byte','rx',[0,60,129,255],hex)}
+ if(page===2)select('SPI mode','mode',[0,1,2,3]);
+ if(page===3){select('Clock (MHz)','mhz',[1,2,4,8]);bitControls()}
+ draw();
+}
+function bitControls(){
+ const parent=$('#controls');
+ const previous=button(parent,'Previous bit',()=>move(-1));
+ const next=button(parent,'Next bit',()=>move(1));
+ function move(delta){
+  step+=delta;
+  previous.disabled=step===0;
+  next.disabled=step===7;
+  if(previous.disabled)next.focus();
+  if(next.disabled)previous.focus();
+  draw();
+ }
+ previous.disabled=true;
+}
+function draw(){
+ let marks='',height=215,result;
+ const text=(x,y,s)=>{marks+='<text x="'+x+'" y="'+y+'">'+s+'</text>'};
+ const wave=(name,y,data,end=746)=>{
+  text(4,y+16,name);
+  marks+='<path d="'+data.map(([x,b],i)=>(i?'H'+x+'V':'M'+x+' ')+(y+(b?0:20))).join(' ')+'H'+end+'" fill="none" stroke="#176590" stroke-width="3"/>';
+ };
+ const dot=(x,y,r=4)=>{marks+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#bd5421"/>'};
+ const msb=byte=>Array.from({length:8},(_,i)=>(byte>>(7-i))&1);
+ const tx=msb(state.tx),rx=msb(state.rx);
+ const pulses=()=>{const clk=[[90,0]];for(let i=0;i<8;i++)clk.push([166+i*66,1],[199+i*66,0]);return clk};
+ const chipSelects=(y0,gap)=>['Display','Sensor'].forEach((name,i)=>wave(name+' CS',y0+gap*i,[[90,1],[125,Number(name!==state.device)],[706,1]]));
+ if(page===0){
+  text(95,30,'Idle');text(260,30,'Eight clock pulses');text(680,30,'Idle');
+  wave('SCLK',50,pulses());chipSelects(99,48);
+  result=state.device+' selected (CS LOW). The other device ignores the clock.';
+ }else if(page===1){
+  // Mode 0: the first bit is ready before the first rising edge; later bits change on falling edges.
+  const data=bits=>bits.map((b,i)=>[i?199+(i-1)*66:140,b]);
+  wave('SCLK',10,pulses());wave('MOSI',50,data(tx),706);wave('MISO',90,data(rx),706);chipSelects(130,37);
+  for(let i=0;i<8;i++){
+   const x=166+i*66;
+   marks+='<path d="M'+x+' 10V115" stroke="#577588" stroke-dasharray="2 4"/>';
+   dot(x,tx[i]?50:70);dot(x,rx[i]?90:110);text(x+6,66,tx[i]);text(x+6,106,rx[i]);
+  }
+  result='ESP32 sends '+hex(state.tx)+' ('+state.tx+') on MOSI and receives '+hex(state.rx)+' ('+state.rx+') on MISO in the same eight clock cycles.';
+ }else if(page===2){
+  const idle=state.mode>>1,phase=state.mode&1,edge1=270,edge2=490,sample=phase?edge2:edge1;
+  const kind=level=>level?'falling':'rising';
+  text(122,32,'Idle');text(edge1-55,32,'Edge 1 · '+kind(idle));text(edge2-55,32,'Edge 2 · '+kind(1-idle));
+  wave('SCLK',55,[[90,idle],[edge1,1-idle],[edge2,idle]]);
+  // CPHA 0 presents the bit before edge 1; CPHA 1 changes it on edge 1 and samples on edge 2.
+  wave('MOSI',110,phase?[[90,0],[edge1,1]]:[[90,0],[155,1],[edge2,0]]);
+  marks+='<path d="M'+sample+' 38V142" stroke="#985016" stroke-dasharray="4 4"/>';dot(sample,110,6);
+  text(edge1-80,170,phase?'Set data to 1':'Sample 1');
+  text(edge2-50,170,phase?'Sample 1':'Set next bit to 0');
+  result='Mode '+state.mode+' · CPOL '+idle+' (idle '+(idle?'HIGH':'LOW')+') · CPHA '+phase+' · samples on edge '+(phase+1)+', a '+kind(phase?1-idle:idle)+' edge.';
+ }else{
+  // Fixed axis: 0–10 µs over 560 px. Changing the clock never rescales it.
+  height=225;
+  const T=1/state.mhz,X=t=>130+56*t,cycle=56*T;
+  const clk=[[90,0]];for(let i=0;i<8;i++)clk.push([X((i+.5)*T),1],[X((i+1)*T),0]);
+  marks+='<rect x="'+X(step*T)+'" y="15" width="'+cycle+'" height="125" fill="#d9ebfa"/>';
+  wave('SCLK',25,clk);
+  wave('MOSI',70,tx.map((b,i)=>[X(i*T),b]),X(8.5*T));
+  wave(state.device+' CS',115,[[90,1],[X(0),0],[X(8.5*T),1]]);
+  for(let i=0;i<8;i++){const x=X((i+.5)*T);dot(x,tx[i]?70:90,i===step?7:4);if(cycle>=28)text(X(i*T)+6,66,tx[i])}
+  marks+='<path d="M130 160H690" stroke="#7f93a4" stroke-width="2"/>';
+  for(let t=0;t<=10;t++){marks+='<path d="M'+X(t)+' 160v6" stroke="#7f93a4" stroke-width="2"/>';if(t%2===0)text(X(t)-(t?10:4),182,t===10?'10 µs':t)}
+  marks+='<path d="M'+X(0)+' 192v6H'+X(8*T)+'v-6" fill="none" stroke="#985016" stroke-width="2"/>';
+  text(130,217,'8 clocks = '+8*T+' µs');
+  if(state.mhz!==1){marks+='<path d="M'+X(8)+' 15V160" stroke="#8496a3" stroke-dasharray="3 4"/>';text(X(8)-60,217,'1 MHz: 8 µs')}
+  result='At '+state.mhz+' MHz one clock period is '+1000*T+' ns, so eight cycles take '+8*T+' µs. Sample '+(step+1)+' at t = '+(step+.5)*T*1000+' ns reads MOSI = '+tx[step]+'.';
+ }
+ $('svg').setAttribute('viewBox','0 0 760 '+height);
+ $('svg').setAttribute('aria-label',lessons[page][0]+'. '+result);
+ $('svg').innerHTML=marks;$('output').textContent=result;
+}
+render();
+</script><script>
+(()=>{
+ const plot=document.querySelector('.plot,.scroll'),figure=plot.querySelector('svg');
+ const bar=document.createElement('div');
+ bar.className='pan';bar.hidden=true;
+ bar.innerHTML='<span>Scroll diagram</span><button type="button" aria-label="Scroll diagram left">←</button><button type="button" aria-label="Scroll diagram right">→</button>';
+ plot.after(bar);
+ const [left,right]=bar.querySelectorAll('button');
+ function sync(){
+  const limit=plot.scrollWidth-plot.clientWidth;
+  bar.hidden=limit<2;left.disabled=plot.scrollLeft<=1;right.disabled=plot.scrollLeft>=limit-1;
+ }
+ left.onclick=()=>plot.scrollBy(-plot.clientWidth*.75,0);
+ right.onclick=()=>plot.scrollBy(plot.clientWidth*.75,0);
+ plot.addEventListener('scroll',sync);
+ const observer=new ResizeObserver(sync);observer.observe(plot);observer.observe(figure);
+ document.querySelector('nav').addEventListener('click',()=>{plot.scrollLeft=0;sync()});
+ sync();
+})();
+</script></html>

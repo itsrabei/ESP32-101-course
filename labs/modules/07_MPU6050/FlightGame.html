@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpine Air | MPU6050 flight game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#122b31;color:#fff6df;font:16px "Barlow",system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:clamp(16px,4vw,48px)}header,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}h1{font:italic bold clamp(40px,7vw,80px) Georgia;margin:0;letter-spacing:-.06em}button{background:#ffcf7b;color:#192f33;border:0;border-radius:5px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}.bar{margin-top:22px;border-top:1px solid #638080;padding:14px 0;font:14px monospace;color:#f4d5a0}canvas{display:block;width:100%;border-radius:8px;background:#ffc98b}footer{margin-top:18px}p{line-height:1.5;margin:8px 0;color:#cbdbd8}#status{font-size:14px}
+</style>
+<main><header><h1>Alpine Air</h1><button id="connect">Connect USB</button></header>
+<div class="bar"><span>ALPINE RING COURSE</span><strong id="score">0 / 12 rings</strong></div>
+<canvas width="960" height="430" aria-label="Side view of a plane flying through mountain rings"></canvas>
+<footer><div><strong id="result" role="status">Fly through the center of each gold ring.</strong><p>Tilt to steer. Twist the board for a quick sideways correction. Give it a short upward lift to boost through a ring. Arrow keys also steer.</p></div><button id="fly">Start flight</button></footer>
+<p id="status" role="status">For tilt control, close Arduino Serial Monitor and connect your ESP32.</p>
+<fieldset hidden id="controls"><button id="cal">Calibrate level</button></fieldset>
+<details><summary>Serial diagnostics</summary><input id="follow" type="checkbox" checked> Follow output <button id="clear">Clear</button><pre id="log" style="max-height:160px;overflow:auto"></pre></details>
+</main>
+<script src="../module-serial.js"></script><script src="flight-input.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+const ctx=document.querySelector('canvas').getContext('2d');
+let readMotion=createFlightMotion(), tilt=null, sampleTime=-Infinity, pending='';
+const send=startTerminal(chunk=>{
+  const lines=(pending+chunk).split('\n');
+  pending=lines.pop().slice(-512);
+  for(const line of lines){
+    const reading=readMotion(line.trim(), performance.now());
+    if(reading){
+      tilt=reading;sampleTime=performance.now();
+      el('status').textContent='Tilt controls active';
+    }else if(/failed|No response|Keep still|level/i.test(line)) el('status').textContent=line.trim();
+  }
+},()=>{
+  pending='';sampleTime=-Infinity;readMotion=createFlightMotion();
+});
+new MutationObserver(()=>{
+  el('controls').hidden=el('controls').disabled;
+  if(el('controls').disabled)sampleTime=-Infinity;
+  else el('status').textContent='Hold the board still with +Z up, then select Calibrate level.';
+}).observe(el('controls'),{attributes:true,attributeFilter:['disabled']});
+el('cal').onclick=()=>{readMotion=createFlightMotion();sampleTime=-Infinity;send('C');};
+const keys=new Set();
+function key(event,down){
+  if(!event.key.startsWith('Arrow')||!running)return;
+  event.preventDefault();
+  if(down)keys.add(event.key);else keys.delete(event.key);
+}
+onkeydown=e=>key(e,true);onkeyup=e=>key(e,false);onblur=()=>keys.clear();
+let running=false,x=245,y=214,ringX=650,ringY=214,passed=0,points=0,time=0,last=0;
+function start(){
+  running=true;x=245;y=214;ringX=750;ringY=214;passed=points=0;
+  el('result').textContent='Line up the fuselage with the gold ring.';
+  el('score').textContent='0 / 12 rings';el('fly').textContent='Restart flight';
+}
+el('fly').onclick=start;
+function polygon(points,color){
+  ctx.beginPath();points.forEach(([px,py],i)=>i?ctx.lineTo(px,py):ctx.moveTo(px,py));
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();
+}
+function ridge(base,height,color,speed){
+  const points=[[0,430]];
+  for(let px=-6;px<=966;px+=6){
+    const t=(px+time*speed)/110;
+    points.push([px,base-height*(Math.abs(Math.sin(t))+.35*Math.abs(Math.sin(t*2.8+1)))]);
+  }
+  points.push([966,430]);polygon(points,color);
+}
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
+  if(running){
+    const live=now-sampleTime<700;
+    const dx=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
+    const dy=Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
+    x=Math.max(70,Math.min(430,x+dt*250*(dx||(live?Math.max(-1,Math.min(1,tilt.x+tilt.rudder*0.7)):0))));
+    y=Math.max(40,Math.min(390,y+dt*250*(dy||(live?tilt.y:0))));
+    ringX-=dt*(195+passed*5)*(1+(live?tilt.boost:0)*0.85);
+    if(ringX<=x){
+      const hit=Math.abs(y-ringY)<=39;
+      if(hit)points++;
+      passed++;el('score').textContent=points+' / 12 rings';
+      el('result').textContent=hit?'Ring cleared!':'Ring missed.';
+      ringX=990;ringY=60+Math.random()*310;
+      if(passed===12){running=false;keys.clear();el('result').textContent='Flight complete. You cleared '+points+' of 12 rings.';el('fly').textContent='Fly again';}
+    }
+  }
+  const sky=ctx.createLinearGradient(0,0,0,430);
+  sky.addColorStop(0,'#75b9ba');sky.addColorStop(.7,'#f7d4a3');sky.addColorStop(1,'#efa277');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,960,430);
+  ctx.fillStyle='#fff1be';ctx.beginPath();ctx.arc(730,108,53,0,7);ctx.fill();
+  ridge(322,119,'#91a9a2',7);ridge(365,90,'#608c89',15);ridge(419,60,'#35686d',30);ridge(463,43,'#214c54',49);
+  ctx.beginPath();ctx.ellipse(ringX,ringY,15,44,0,0,Math.PI*2);
+  ctx.strokeStyle='#775231';ctx.lineWidth=9;ctx.stroke();ctx.strokeStyle='#ffdc76';ctx.lineWidth=5;ctx.stroke();
+  ctx.save();ctx.translate(x,y);
+  if(running && now-sampleTime<700){
+    ctx.rotate(tilt.y*0.22);
+    if(tilt.boost>0.03)polygon([[-47,-3],[-52-50*tilt.boost,0],[-47,4]],"#ffb344");
+  }
+  polygon([[-50,-3],[-55,-21],[-46,-20],[-31,-6],[17,-7],[34,0],[20,7],[-33,6]],'#faf0cf');
+  polygon([[-10,-6],[-24,-27],[-14,-27],[8,-6]],'#b45338');
+  polygon([[1,1],[-19,24],[-33,24],[-18,1]],'#d86b43');
+  polygon([[7,-7],[12,-15],[21,-14],[27,-5]],'#254952');
+  ctx.fillStyle='#243f42';ctx.fillRect(33,-12,3,25);ctx.restore();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></html>
+

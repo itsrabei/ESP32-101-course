@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEO-6M navigation</title><link rel="stylesheet" href="../module-console.css">
+<main><h1>NEO-6M navigation</h1><button id="connect">Connect USB</button>
+<span id="status" role="status">Close Arduino Serial Monitor, then select the ESP32.</span> <a href="#serial">View live serial</a>
+<section><h2>Receiver readings</h2><p id="fresh">Waiting for receiver output.</p><dl id="readings"></dl><a id="map" hidden target="_blank" rel="noopener noreferrer">Open last GPS fix in Google Maps</a></section>
+<section><h2>Satellites in view</h2><p id="sky">Waiting for a satellite report.</p></section>
+<fieldset id="controls" disabled><section><h2>Time pulse</h2><p>With the optional PPS output connected to GPIO27, count rising edges over each five-second reporting interval.</p><button id="pulse">Measure time pulse</button></section></fieldset>
+<section><h2 id="serial">Live USB serial output</h2><pre id="log" aria-label="Serial output" tabindex="0"></pre><label><input type="checkbox" id="follow" checked> Auto-scroll</label><button id="clear">Clear log</button></section></main><script src="../module-serial.js"></script><script src="navigation.js"></script><script>
+const readings = document.querySelector('#readings'), cells = {};
+for (const name of ['UTC','UTC date','Navigation status','Fix','Dimension','Position','Altitude','Speed','Course','Satellites in view','Satellites used','HDOP','PDOP','VDOP','Last 5 seconds','Pulse edges']) {
+  const tile = document.createElement('div'), label = document.createElement('dt'), value = document.createElement('dd');
+  label.textContent = name; value.textContent = '—'; cells[name] = value;
+  tile.append(label,value); readings.append(tile);
+}
+let tail = '', last = 0, satellites = [];
+const sky = document.querySelector('#sky'), fresh = document.querySelector('#fresh');
+setInterval(() => { if (last) fresh.textContent = 'Last navigation sentence received ' + Math.floor((Date.now()-last)/1000) + ' s ago.'; },1000);
+const send = startTerminal(chunk => {
+  const lines = (tail + chunk).split('\n'); tail = lines.pop();
+  for (const raw of lines) {
+    const line = raw.trim(), values = navigation(line);
+    if (line.startsWith('$')) last = Date.now();
+    if (/^\$\w{2}GSV,/.test(line)) {
+      const f = line.split('*')[0].split(',');
+      if (f[2] === '1') satellites = [];
+      for (let i=4;i+3<f.length;i+=4) if (f[i]) satellites.push('Satellite ' + f[i] + ' · elevation ' + (f[i+1] || '—') + '° · azimuth ' + (f[i+2] || '—') + '° · signal ' + (f[i+3] || '—') + ' dB-Hz');
+      if (f[1] === f[2]) { sky.style.whiteSpace = 'pre-line'; sky.textContent = satellites.join('\n') || 'No satellites in view'; }
+    }
+    if (line.startsWith('Last 5 s: ')) values['Last 5 seconds'] = line.slice(10);
+    if (line.startsWith('Time-pulse rising edges: ')) values['Pulse edges'] = line.split(': ')[1];
+    if ('Position' in values) {
+      const map = document.getElementById('map');
+      map.hidden = values.Position === '\u2014';
+      if (map.hidden) map.removeAttribute('href');
+      else map.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(values.Position.replace(' ', ''));
+    }
+    for (const [key,value] of Object.entries(values)) cells[key].textContent = value;
+  }
+}, () => {
+  document.getElementById('map').hidden = true;
+  tail = ''; last = 0; satellites = []; fresh.textContent = 'Waiting for receiver output.';
+  sky.textContent = 'Waiting for a satellite report.';
+  for (const cell of Object.values(cells)) cell.textContent = '—';
+});
+document.querySelector('#pulse').onclick = () => send('P');
+</script></html>

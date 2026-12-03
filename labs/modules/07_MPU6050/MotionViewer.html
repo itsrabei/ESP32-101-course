@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MPU motion viewer</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:860px;padding:24px;background:#101923;color:#eaf3f5;font:16px system-ui}h1{font-size:28px}button{font:inherit;padding:9px 16px;border:0;border-radius:6px;margin-right:8px}button:enabled{cursor:pointer}#connect{background:#88e4c9}canvas{width:100%;background:#172632;border-radius:12px}pre{font:clamp(12px,2.4vw,18px) monospace;line-height:1.7}#status{min-height:1.5em}
+</style>
+<h1>MPU motion viewer</h1>
+<button id="connect">Connect USB</button><button id="cal" disabled>Calibrate</button>
+<p id="status" role="status">Close Arduino Serial Monitor, then connect the ESP32.</p>
+<canvas width="780" height="370" aria-label="Board orientation and labeled sensor axes"></canvas>
+<pre id="values">Waiting for sensor readings…</pre>
+<p>For calibration, hold the board level with +Z up. Heading starts at zero and can drift. The model shows orientation; linear position is unavailable.</p>
+<script>
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+const connect = document.querySelector('#connect'), cal = document.querySelector('#cal');
+const statusText = document.querySelector('#status'), values = document.querySelector('#values');
+let q = [1,0,0,0], last = 0, port, reader, closing = false, ready = false;
+const rad = Math.PI/180;
+function cross(a,b) {
+  return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+}
+function rotate(v, quat=q) {
+  const u = quat.slice(1), t = cross(u,v), s = cross(u,t);
+  return v.map((n,i)=>n+2*(quat[0]*t[i]+s[i]));
+}
+function project(v) {
+  const [x,y,z] = rotate(v);
+  return [390+80*x-52*y,195+24*x+37*y-88*z];
+}
+function draw() {
+  ctx.clearRect(0,0,780,370);
+  const corners = [[-1.25,-.8],[1.25,-.8],[1.25,.8],[-1.25,.8]];
+  const top = corners.map(p=>[...p,.13]), base = corners.map(p=>[...p,-.13]);
+  const faces = [[top,'#33977c'],[base,'#245965']];
+  for(let i=0;i<4;i++){const j=(i+1)%4;faces.push([[base[i],base[j],top[j],top[i]],'#276876']);}
+  function depth(face){return face[0].reduce((sum,p)=>{const [x,y,z]=rotate(p);return sum+.65*x+y+.6*z},0);}
+  for(const [face,color] of faces.sort((a,b)=>depth(a)-depth(b))){
+    ctx.beginPath();face.forEach((v,i)=>{const p=project(v);if(i)ctx.lineTo(...p);else ctx.moveTo(...p);});
+    ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#9ad7d2';ctx.stroke();
+  }
+  const origin=project([0,0,0]);
+  ['X','Y','Z'].forEach((name,i)=>{
+    const v=[0,0,0];v[i]=1.8;const end=project(v);
+    ctx.strokeStyle=ctx.fillStyle=['#ff9392','#fada82','#92caff'][i];
+    ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...origin);ctx.lineTo(...end);ctx.stroke();
+    ctx.font='bold 17px system-ui';ctx.fillText(name,end[0]+4,end[1]-3);
+  });
+}
+function handle(line) {
+  if(!line.startsWith('Accel XYZ(g) ')){
+    if(line){statusText.textContent=line;if(line.startsWith('Calibrated.')){last=0;q=[1,0,0,0];}}
+    return;
+  }
+  const nums=line.match(/-?\d+(?:\.\d+)?/g)?.map(Number);
+  if(!nums || nums.length!==7 || !nums.every(Number.isFinite))return;
+  const a=nums.slice(0,3), g=nums.slice(3,6), now=performance.now();
+  const dt=last?Math.min((now-last)/1000,.2):0;last=now;
+  const len=Math.hypot(...a), omega=g.map(x=>x*rad);
+  if(len>.85 && len<1.15){
+    const vertical=rotate([0,0,1],[q[0],-q[1],-q[2],-q[3]]);
+    const error=cross(a.map(n=>n/len),vertical);
+    error.forEach((n,i)=>omega[i]+=2*n);
+  }
+  const [w,x,y,z]=q,[u,v,r]=omega;
+  const dq=[-x*u-y*v-z*r,w*u+y*r-z*v,w*v+z*u-x*r,w*r+x*v-y*u];
+  q=q.map((n,i)=>n+dq[i]*dt/2);const norm=Math.hypot(...q);q=q.map(n=>n/norm);
+  draw();
+  const fmt=arr=>arr.map(n=>n.toFixed(2).padStart(8)).join(' ');
+  values.textContent='                    X        Y        Z\nAcceleration g '+fmt(a)+'\nGyro deg/s     '+fmt(g)+'\nChip temperature  '+nums[6].toFixed(1)+' °C';
+  if(!ready){statusText.textContent='Receiving motion data';ready=true;}
+}
+connect.onclick=async()=>{
+  if(port && reader){closing=true;connect.disabled=true;await reader.cancel();return;}
+  connect.disabled=true;let pending='';
+  try{
+    port=await navigator.serial.requestPort();
+    try { await port.open({baudRate:115200}); }
+    catch (error) {
+      throw new Error("Could not open the selected port. Close Arduino Serial Monitor, Serial Plotter and other connected viewers. Retry in desktop Chrome or Edge and select the ESP32 USB serial port. " + error.message);
+    }
+    reader=port.readable.getReader(); cal.disabled=false;connect.disabled=false;connect.textContent='Disconnect';
+    closing=false;ready=false;last=0;q=[1,0,0,0];draw();
+    statusText.textContent='Connected. Hold level and press Calibrate.';
+    const decoder=new TextDecoder();
+    while(true){
+      const {value,done}=await reader.read();if(done)break;
+      pending+=decoder.decode(value,{stream:true});
+      const lines=pending.split('\n');pending=lines.pop();
+      for(const line of lines)handle(line.trim());
+    }
+    statusText.textContent='Disconnected.';
+  }catch(e){statusText.textContent=e.message;}
+  finally{
+    cal.disabled=true;if(reader)reader.releaseLock();reader=null;
+    if(port?.readable)await port.close().catch(()=>{});port=null;
+    connect.textContent='Connect USB';connect.disabled=false;values.textContent='Waiting for sensor readings…';
+  }
+};
+cal.onclick=async()=>{
+  const writer=port.writable.getWriter();
+  try{await writer.write(new Uint8Array([67]));ready=false;statusText.textContent='Calibrating. Keep still.';}
+  catch(e){statusText.textContent=e.message;}finally{writer.releaseLock();}
+};
+draw();
+if(!navigator.serial){connect.disabled=true;statusText.textContent='Open this file in desktop Chrome or Edge to use USB serial.';}
+</script>
+</html>

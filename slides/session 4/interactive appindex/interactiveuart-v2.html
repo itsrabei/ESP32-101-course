@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UART lab · Version 2</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f6fa;color:#172737;font:18px/1.5 "Segoe UI",sans-serif;margin:0}main{max-width:880px;margin:24px auto;padding:clamp(16px,4vw,34px);background:white;border:1px solid #c9d7e3;border-radius:14px}h1{font-size:clamp(27px,4vw,40px);margin:0}h2{font-size:24px;margin-bottom:4px}p{margin:8px 0 18px}button,select{font:inherit;color:#183749;background:white;border:1px solid #8599ab;border-radius:7px;padding:6px 10px;margin:4px}button{cursor:pointer}button[aria-pressed=true]{background:#184f83;color:white}label{display:inline-block;margin-right:12px}svg{width:100%;min-width:650px;display:block}svg text{font:600 15px "Segoe UI",sans-serif;fill:#173e65}output{display:block;background:#eef4fa;padding:12px;margin:12px 0;color:#173e65;border-left:4px solid #176590}summary{cursor:pointer;padding:8px 0}#answer{margin:.4em 0}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}nav button{margin:0;font-size:16px;line-height:1.25;min-height:46px}button:focus-visible,select:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #985016;outline-offset:2px}#controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:12px}.scroll{overflow-x:auto;border:1px solid #c9d7e3;border-radius:8px;background:#f8fbfd}@media(max-width:660px){main{margin:0;border:0;border-radius:0}nav{grid-template-columns:1fr 1fr}.scroll:after{content:"Swipe to see the full trace →";display:block;position:sticky;left:0;padding:4px 8px;font-size:14px;color:#42576a}.scroll.wiring:after{display:none}.wiring svg{min-width:0}}
+
+.protocols{display:flex;gap:6px;margin-bottom:18px}.protocols a{font:600 15px/1.3 "Segoe UI",sans-serif;color:#184f83;padding:8px 14px;border-radius:6px;text-decoration:underline;text-underline-offset:3px}.protocols a[aria-current]{background:#eef4fa;text-decoration:none;box-shadow:inset 0 -3px #184f83}
+main nav,#lesson nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-bottom:16px;border-bottom:1px solid #c9d7e3}
+main nav button,#lesson nav button{margin:0;font-size:16px;line-height:1.25;min-height:46px}
+#lc,#controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+#lc label,#controls label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
+#lc label select,#controls label select{max-width:100%;margin:0}
+main button,main select{min-height:42px}main button:disabled{opacity:.5;cursor:default}
+main details{border-top:1px solid #c9d7e3;padding-top:6px}main summary{font-weight:600;color:#184f83;cursor:pointer}
+main :focus-visible{outline:3px solid #985016;outline-offset:2px}
+.scroll:after{display:none!important}.pan{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:5px 0}.pan[hidden]{display:none}.pan span{font-size:15px}.pan button,#lesson .pan button{margin:0;width:44px;font-size:20px}
+@media(max-width:680px){main nav,#lesson nav{grid-template-columns:1fr 1fr}#lc,#controls{align-items:flex-end}#lc label,#controls label{flex-direction:column;align-items:flex-start;font-size:16px}main button,main select{min-height:44px}#lc details{max-width:100%}}
+</style><main><div class="protocols" role="navigation" aria-label="Protocol lessons"><a href="interactivei2c-v2.html">I²C</a><a href="interactiveuart-v2.html" aria-current="page">UART</a><a href="interactivespi-v2.html">SPI</a></div><h1>UART on the classic ESP32</h1><p>UART has no clock wire. Both devices must agree on baud rate and frame format.</p><nav aria-label="Demonstrations"></nav><h2 id="title"></h2><p id="hint"></p><div id="controls"></div><div class="scroll" tabindex="0" role="region" aria-label="Signal diagram"><svg viewBox="0 0 760 215" role="img" aria-label="UART logic trace"></svg></div><output aria-live="polite"></output><details><summary></summary><p id="answer"></p></details></main>
+<script>
+const $=selector=>document.querySelector(selector);
+const lessons=[
+ ['Connect the lines','Switch senders and follow the arrow from TX to RX.','Can both endpoints transmit at once?','Yes. Each transmitter has its own wire to the other receiver, so UART is full-duplex.'],
+ ['Follow a frame','Step through the frame. Each dot marks a mid-bit sample. D0 is the first data bit.','How does the receiver find the start?','The line falls from idle HIGH to LOW. The receiver uses that edge and the baud rate to time its samples.'],
+ ['Change the baud rate','Compare where the same ten-bit frame ends. All three rows use one time scale.','At 9600 baud, how many ten-bit frames fit in a second?','960 frames, or 960 bytes, if sent back to back. Each byte uses ten bit periods.'],
+ ['Check parity','Flip a data bit and compare TX with RX. P marks the parity bit.','Will parity detect every error?','A single flipped bit changes the parity. An even number of flipped bits passes the check.']
+];
+let page=0,step=0;
+const state={tx:165,rate:9600,sender:'ESP32',parity:'Even',error:'None'};
+const hex=v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0');
+function select(label,key,values,format=String){
+ const wrap=document.createElement('label'),field=document.createElement('select');
+ wrap.append(label+' ',field);$('#controls').append(wrap);
+ for(const value of values)field.add(new Option(format(value),value));
+ field.value=state[key];field.onchange=()=>{state[key]=typeof values[0]==='number'?Number(field.value):field.value;draw()};
+}
+function button(parent,label,action){const b=document.createElement('button');b.textContent=label;b.onclick=action;parent.append(b);return b}
+lessons.forEach(([label],i)=>button($('nav'),(i+1)+' · '+label,()=>{page=i;step=0;render()}));
+function render(){
+ const [title,hint,q,a]=lessons[page];$('#title').textContent=title;$('#hint').textContent=hint;$('summary').textContent=q;$('#answer').textContent=a;$('details').open=false;
+ [...$('nav').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===page));
+ $('#controls').replaceChildren();
+ if(page===0)select('Sender','sender',['ESP32','Peer']);
+ if(page===1||page===3)select('Transmit byte','tx',[0,1,60,128,165,255],hex);
+ if(page===1)bitControls();
+ if(page===2)select('Baud','rate',[9600,19200,115200]);
+ if(page===3){select('Parity','parity',['Even','Odd']);select('Flip data bit','error',['None','D0','D7'])}
+ draw();
+}
+function bitControls(){
+ const parent=$('#controls');
+ const previous=button(parent,'Previous bit',()=>move(-1));
+ const next=button(parent,'Next bit',()=>move(1));
+ function move(delta){
+  step+=delta;
+  previous.disabled=step===0;
+  next.disabled=step===9;
+  if(previous.disabled)next.focus();
+  if(next.disabled)previous.focus();
+  draw();
+ }
+ previous.disabled=true;
+}
+function draw(){
+ let marks='',viewBox='0 0 760 215',result;
+ const text=(x,y,s)=>{marks+='<text x="'+x+'" y="'+y+'">'+s+'</text>'};
+ const wave=(name,y,data,end=746)=>{
+  text(4,y+16,name);
+  marks+='<path d="'+data.map(([x,b],i)=>(i?'H'+x+'V':'M'+x+' ')+(y+(b?0:20))).join(' ')+'H'+end+'" fill="none" stroke="#176590" stroke-width="3"/>';
+ };
+ const dot=(x,y)=>{marks+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="#bd5421"/>'};
+ // UART sends the least significant bit first.
+ const bits=Array.from({length:8},(_,i)=>(state.tx>>i)&1);
+ const labels=['Start',...bits.map((_,i)=>'D'+i)];
+ $('.scroll').classList.toggle('wiring',page===0);
+ if(page===0){
+  viewBox='0 0 430 175';
+  text(18,28,'ESP32');text(355,28,'Peer');
+  const forward=state.sender==='ESP32';
+  for(const [y,left,right,active] of [[60,'TX','RX',forward],[100,'RX','TX',!forward],[140,'GND','GND',false]]){
+   text(18,y+5,left);text(355,y+5,right);
+   marks+='<path d="M65 '+y+'H340" stroke="'+(active?'#176590':'#8496a3')+'" stroke-width="'+(active?4:2)+'"/>';
+   if(active)marks+='<path d="M205 '+(y-8)+'l'+(forward?12:-12)+' 8l'+(forward?-12:12)+' 8" fill="none" stroke="#176590" stroke-width="4"/>';
+  }
+  result=state.sender+' TX → '+(forward?'Peer':'ESP32')+' RX. Connect the grounds. Both sides must use 3.3 V logic. ESP32 pins are not 5 V tolerant.';
+ }else if(page===1){
+  const frame=[0,...bits,1],names=[...labels,'Stop'],w=58,x0=140;
+  marks+='<rect x="'+(x0+w*step)+'" y="17" width="'+w+'" height="143" fill="#d9ebfa"/>';
+  wave('TX',70,[[90,1],...frame.map((bit,i)=>[x0+w*i,bit]),[x0+w*10,1]]);
+  frame.forEach((bit,i)=>{const x=x0+w*(i+.5);text(x-(names[i].length>2?17:9),44,names[i]);text(x-4,145,bit);dot(x,bit?70:90)});
+  text(4,145,'RX reads');
+  text(140,190,'Start');text(330,190,'8 data bits · D0 first');text(666,190,'Stop');
+  result=names[step]+' = '+frame[step]+'. Frame bit '+(step+1)+' of 10. Byte '+hex(state.tx)+'.';
+ }else if(page===2){
+  // Fixed axis: 530 px = one 9600-baud frame (1041.7 µs). The selected rate only changes the highlight.
+  viewBox='0 0 760 245';
+  const frame=[0,...bits,1],origin=130,pxPerUs=530/(1e7/9600);
+  for(const [i,rate] of [9600,19200,115200].entries()){
+   const y=40+60*i,bitWidth=pxPerUs*1e6/rate,end=origin+10*bitWidth;
+   if(rate===state.rate)marks+='<rect x="0" y="'+(y-15)+'" width="752" height="52" fill="#d9ebfa"/>';
+   wave(String(rate),y,[[104,1],...frame.map((bit,j)=>[origin+j*bitWidth,bit]),[end,1]]);
+   marks+='<path d="M'+end+' '+(y-8)+'v38" stroke="#985016" stroke-dasharray="3 3"/>';
+   text(end+5,y+34,(1e7/rate).toFixed(1)+' µs');
+  }
+  text(4,20,'Baud');
+  marks+='<path d="M'+origin+' 205H'+(origin+pxPerUs*1100)+'" stroke="#7f93a4" stroke-width="2"/>';
+  for(let t=0;t<=1000;t+=200){const x=origin+pxPerUs*t;marks+='<path d="M'+x+' 205v6" stroke="#7f93a4" stroke-width="2"/>';text(x-(t?14:4),228,t===1000?'1000 µs':t)}
+  result='At '+state.rate+' baud one bit takes '+(1e6/state.rate).toFixed(2)+' µs. Ten bits (8N1) take '+(1e7/state.rate).toFixed(2)+' µs.';
+ }else{
+  const ones=bits.reduce((n,b)=>n+b,0),odd=Number(state.parity==='Odd');
+  const parity=(ones%2)^odd;
+  const received=bits.slice();if(state.error!=='None')received[Number(state.error.slice(1))]^=1;
+  const sent=[0,...bits,parity,1],frame=[0,...received,parity,1],names=[...labels,'P','Stop'];
+  const w=570/frame.length,focus=state.error==='None'?-1:1+Number(state.error.slice(1));
+  if(focus>=0)marks+='<rect x="'+(143+w*focus)+'" y="38" width="'+w+'" height="111" fill="#d9ebfa"/>';
+  const series=f=>[[90,1],...f.map((b,i)=>[143+w*i,b]),[713,1]];
+  wave('TX',65,series(sent));wave('RX',114,series(frame));
+  names.forEach((s,i)=>text(145+i*w,170,s));
+  sent.forEach((v,i)=>text(151+w*i,60,v));frame.forEach((v,i)=>text(151+w*i,109,v));
+  const count=received.reduce((n,b)=>n+b,0)+parity;
+  result=state.parity+' parity bit = '+parity+'. RX counts '+count+' ones in data + parity. '+state.parity+' parity '+(count%2===odd?'passes.':'fails.');
+ }
+ $('svg').setAttribute('viewBox',viewBox);
+ $('svg').setAttribute('aria-label',lessons[page][0]+'. '+result);
+ $('svg').innerHTML=marks;$('output').textContent=result;
+}
+render();
+</script><script>
+(()=>{
+ const plot=document.querySelector('.plot,.scroll'),figure=plot.querySelector('svg');
+ const bar=document.createElement('div');
+ bar.className='pan';bar.hidden=true;
+ bar.innerHTML='<span>Scroll diagram</span><button type="button" aria-label="Scroll diagram left">←</button><button type="button" aria-label="Scroll diagram right">→</button>';
+ plot.after(bar);
+ const [left,right]=bar.querySelectorAll('button');
+ function sync(){
+  const limit=plot.scrollWidth-plot.clientWidth;
+  bar.hidden=limit<2;left.disabled=plot.scrollLeft<=1;right.disabled=plot.scrollLeft>=limit-1;
+ }
+ left.onclick=()=>plot.scrollBy(-plot.clientWidth*.75,0);
+ right.onclick=()=>plot.scrollBy(plot.clientWidth*.75,0);
+ plot.addEventListener('scroll',sync);
+ const observer=new ResizeObserver(sync);observer.observe(plot);observer.observe(figure);
+ document.querySelector('nav').addEventListener('click',()=>{plot.scrollLeft=0;sync()});
+ sync();
+})();
+</script></html>

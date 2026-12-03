@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIM800L phone console</title><link rel="stylesheet" href="../module-console.css">
+<main><h1>SIM800L phone console</h1><button id="connect">Connect USB</button>
+<span id="status" role="status">Close Arduino Serial Monitor, then select the ESP32.</span> <a href="#serial">View live serial</a>
+<fieldset id="controls" disabled><fieldset id="actions">
+<section><h2>Modem and network</h2><div id="checks"></div><p id="result" role="status">Choose a check to read the modem response.</p></section>
+<section><h2>Phone and messages</h2><label>Phone number, including country code <input id="phone" type="tel" placeholder="+…" autocomplete="off"></label>
+<button id="dial">Call number</button><button data-at="ATA">Answer call</button><button data-at="ATH">Hang up</button><button data-at="AT+CLCC">Call status</button><button data-at="AT+CEER">Last call error</button>
+<p>Voice uses the modem microphone and speaker connections. Calls and texts use your SIM plan.</p>
+<label>SMS message <textarea id="body" rows="3" maxlength="160" placeholder="Write a short message"></textarea></label>
+<button class="primary" id="sms">Send SMS</button><button id="inbox">Read stored messages</button><p id="smsState" role="status"></p></section>
+<section><h2>Packet data</h2><label>Carrier APN <input id="apn" placeholder="Access point name"></label>
+<button id="bearer">Open data connection</button><button data-at="AT+SAPBR=2,1">Check IP address</button><button data-at="AT+SAPBR=0,1">Close data connection</button></section>
+<section><h2>Command terminal</h2><form id="terminal"><label>AT command <input id="command" placeholder="AT" required></label><button>Send command</button></form>
+<button data-at="AT+CLAC">List supported commands</button><button id="escape">Cancel modem input</button></section></fieldset></fieldset>
+<section><h2 id="serial">Live USB serial output</h2><pre id="log" aria-label="Serial output" tabindex="0"></pre><label><input type="checkbox" id="follow" checked> Auto-scroll</label><button id="clear">Clear log</button></section></main><script src="../module-serial.js"></script><script>
+const el = id => document.getElementById(id);
+const checks = {'Test connection':'AT','Identify module':'ATI','Firmware':'AT+GMR','SIM status':'AT+CPIN?','Signal strength':'AT+CSQ','Registration':'AT+CREG?','Operator':'AT+COPS?','Packet attachment':'AT+CGATT?','Supply voltage':'AT+CBC','Modem clock':'AT+CCLK?'};
+for (const [label,cmd] of Object.entries(checks)) {
+  const btn = document.createElement('button'); btn.textContent = label; btn.dataset.at = cmd; el('checks').append(btn);
+}
+let pending, tail = '';
+const send = startTerminal(chunk => {
+  if (pending) pending.receive(chunk);
+  const lines = (tail + chunk).split(/[\r\n]/); tail = lines.pop();
+  for (const line of lines.filter(Boolean)) {
+    let m;
+    if ((m = line.match(/^\+CSQ: (\d+)/))) el('result').textContent = +m[1] === 99 ? 'Signal strength unknown' : 'Signal strength ' + m[1] + ' of 31';
+    else if ((m = line.match(/^\+CREG: \d+,(\d+)/))) el('result').textContent = ['Unregistered','Registered on home network','Searching for network','Registration denied','Registration unknown','Registered while roaming'][m[1]] || line;
+    else if ((m = line.match(/^\+CBC: \d+,\d+,(\d+)/))) el('result').textContent = 'Modem supply ' + m[1] + ' mV';
+    else if (line === 'RING') el('result').textContent = 'Incoming call';
+    else if (!/^AT|^OK$/.test(line)) el('result').textContent = line;
+  }
+}, () => { tail = ''; el('result').textContent = 'Modem connected'; el('smsState').textContent = ''; });
+function step(data, expected, timeout = 8000) {
+  return new Promise((resolve,reject) => {
+    let buffer = '';
+    const timer = setTimeout(() => finish('Timed out. Check the serial monitor before retrying.'),timeout);
+    function finish(error) {
+      clearTimeout(timer); pending = null;
+      if (error) reject(Error(error)); else resolve();
+    }
+    pending = { receive(chunk) {
+      buffer += chunk;
+      const failure = buffer.match(/(?:^|[\r\n])((?:\+CM[ES] )?ERROR[^\r\n]*)[\r\n]/);
+      if (failure) finish(failure[1]); else if (expected.test(buffer)) finish();
+    }, cancel: () => finish('Disconnected') };
+    send(data);
+  });
+}
+const ok = /(?:^|[\r\n])OK[\r\n]/;
+async function run(task) {
+  el('actions').disabled = true;
+  try { await task(); } catch (err) { el('smsState').textContent = err.message; el('result').textContent = err.message; }
+  finally { el('actions').disabled = false; }
+}
+new MutationObserver(() => { if (el('controls').disabled && pending) pending.cancel(); }).observe(el('controls'),{attributes:true});
+function number() {
+  const value = el('phone').value.trim();
+  if (!/^\+?\d{3,15}$/.test(value)) throw Error('Enter a phone number using digits and an optional leading +.');
+  return value;
+}
+for (const btn of document.querySelectorAll('[data-at]')) btn.onclick = () => send(btn.dataset.at + '\r');
+el('dial').onclick = () => run(() => send('ATD' + number() + ';\r'));
+el('sms').onclick = () => run(async () => {
+  const recipient = number(), body = el('body').value;
+  if (!body.trim() || /[^\x20-\x7e\n]|[~^]/.test(body)) throw Error('Use basic printable English text. The serial bridge reserves ~ and ^.');
+  el('smsState').textContent = 'Preparing SMS…';
+  await step('AT+CMGF=1\r',ok);
+  await step('AT+CMGS="' + recipient + '"\r',/(?:^|[\r\n])>\s*/);
+  el('smsState').textContent = 'Waiting for modem confirmation…';
+  await step(body + '~',/\+CMGS:[^\r\n]+[\s\S]*[\r\n]OK[\r\n]/,90000);
+  el('smsState').textContent = 'Modem accepted the message.';
+});
+el('inbox').onclick = () => run(async () => { await step('AT+CMGF=1\r',ok); await step('AT+CMGL="ALL"\r',ok); });
+el('bearer').onclick = () => run(async () => {
+  const apn = el('apn').value.trim();
+  if (!/^[\w.-]+$/.test(apn)) throw Error('Enter the APN supplied by your carrier.');
+  await step('AT+SAPBR=3,1,"CONTYPE","GPRS"\r',ok);
+  await step('AT+SAPBR=3,1,"APN","' + apn + '"\r',ok);
+  await step('AT+SAPBR=1,1\r',ok,90000);
+  await send('AT+SAPBR=2,1\r');
+});
+el('escape').onclick = () => send('^');
+el('terminal').onsubmit = e => { e.preventDefault(); send(el('command').value + '\r'); };
+</script></html>

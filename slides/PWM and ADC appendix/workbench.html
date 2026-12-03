@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 Analog, PWM &amp; ADC Workbench</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("esp32-v3-theme");
+        var dark = saved ? saved === "dark" : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      } catch (e) {}
+    })();
+    window.ESP32_DEFAULT_TAB = "logic";
+  </script>
+  <link rel="stylesheet" href="assets/css/workbench.css">
+</head>
+<body>
+  <div class="matlab-shell">
+    <!-- Classic Figure Window Header -->
+    <header class="matlab-titlebar">
+      <div class="matlab-titlebar-left">
+        <span class="matlab-titlebar-badge">ESP32</span>
+        <span>Classic ESP32 (3.3 V) — Analog, Digital, PWM &amp; SAR ADC Workbench</span>
+      </div>
+      <nav class="matlab-titlebar-links" aria-label="ESP32 Lab Suite">
+        <a href="index.html">Guided Lecture</a>
+        <a href="workbench.html?tab=logic" data-nav-tab="logic" class="active-file" aria-current="page">Workbench</a>
+        <a href="workbench.html?tab=pwm" data-nav-tab="pwm">PWM Lab</a>
+        <a href="workbench.html?tab=adc" data-nav-tab="adc">ADC Lab</a>
+      </nav>
+    </header>
+
+    <!-- Accessible Figure Tabs + Toolbar -->
+    <div class="matlab-topbar">
+      <div class="figure-tabs" role="tablist" aria-label="Workbench Figures">
+        <button id="tabBtn_logic" class="fig-tab active" role="tab" aria-selected="true" aria-controls="mainFigurePanel" tabindex="0" type="button" data-tab="logic">Fig 1: Analog vs. Digital &amp; 3.3V Logic</button>
+        <button id="tabBtn_pwm" class="fig-tab" role="tab" aria-selected="false" aria-controls="mainFigurePanel" tabindex="-1" type="button" data-tab="pwm">Fig 2: ESP32 LEDC PWM &amp; Load Physics</button>
+        <button id="tabBtn_adc" class="fig-tab" role="tab" aria-selected="false" aria-controls="mainFigurePanel" tabindex="-1" type="button" data-tab="adc">Fig 3: Classic ESP32 SAR ADC</button>
+      </div>
+      <div class="topbar-tools" role="toolbar" aria-label="Figure Controls">
+        <button id="tbRunToggle" class="tb-btn" type="button" aria-pressed="false" title="Toggle rolling wave animation">Animate Wave</button>
+        <button id="tbGrid" class="tb-btn active" type="button" aria-pressed="true" title="Toggle axes grid">Grid</button>
+        <button id="tbScope" class="tb-btn" type="button" aria-pressed="false" title="Toggle Light / Dark Workbench Theme">Dark Theme</button>
+        <button id="tbResetLabels" class="tb-btn" type="button" title="Reset moved figure labels to default positions">Reset Labels</button>
+        <button id="tbArduinoCode" class="tb-btn" type="button" aria-haspopup="dialog" aria-controls="codeModal" title="Open full Arduino-ESP32 sketch modal">Arduino Code</button>
+      </div>
+    </div>
+
+    <!-- Clean 2-Column Workspace -->
+    <div class="matlab-workspace">
+      <!-- Left Column: Essential Controls + Live Hardware + POEB + Inline Code -->
+      <aside class="dock-panel" aria-label="Controls and Live Hardware">
+        <div class="dock-header">
+          <span>Controls &amp; Live Hardware</span>
+          <span class="dock-header-sub">Parameters</span>
+        </div>
+        <div id="leftControlsBody" class="left-scroll"></div>
+      </aside>
+
+      <!-- Right Column: Spacious MATLAB Figure Canvas -->
+      <main id="mainFigurePanel" class="dock-panel" aria-labelledby="centerDockTitle">
+        <div class="dock-header">
+          <span id="centerDockTitle">Figure 1 - Analog vs. Digital &amp; ESP32 3.3V CMOS Logic</span>
+          <span class="dock-header-sub">Oscilloscope &amp; Transfer Plot</span>
+        </div>
+        <div class="figure-panel-body">
+          <div id="hwAlertBar" class="hw-alert-bar" role="status" aria-live="polite"></div>
+          <div id="figureCanvasWrap" class="figure-canvas-wrap" data-mobile-rows="2">
+            <canvas id="mainFigureCanvas" tabindex="0" role="img" aria-label="Interactive MATLAB oscilloscope and transfer figure. Click, drag, or press Left and Right arrow keys to inspect data points."></canvas>
+          </div>
+          <div class="figure-footer">
+            <div id="takeawayText" class="takeaway-text"></div>
+            <output id="cursorReadout" class="cursor-readout" aria-live="polite">Cursor: [Move pointer or press ←/→ on plot]</output>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Accessible Modal Arduino Sketch Viewer -->
+  <div id="codeModal" class="ml-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="codeModalTitle" aria-hidden="true">
+    <div class="ml-modal">
+      <div class="ml-modal-header">
+        <span id="codeModalTitle">ESP32 Arduino-ESP32 v3.x Sketch (Live Configuration)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btnCopyCode" class="ml-btn" type="button">Copy Code</button>
+          <button id="btnCloseModal" class="ml-btn" type="button" data-close-modal>Close</button>
+        </div>
+      </div>
+      <div class="ml-modal-body">
+        <pre id="modalCodePre" class="code-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/workbench.js"></script>
+</body>
+</html>

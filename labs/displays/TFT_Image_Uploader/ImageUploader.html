@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TFT canvas</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#eff2ed;color:#192c28;font:16px/1.55 "Segoe UI",sans-serif}
+main{max-width:780px;margin:8vh auto;padding:24px} h1{font-size:clamp(2rem,6vw,3.6rem);letter-spacing:-.05em;line-height:1.05}
+section{display:flex;flex-wrap:wrap;align-items:center;gap:32px;padding:24px;background:white;border-radius:18px}
+canvas{background:black;width:240px;max-width:100%;height:auto;border-radius:4px}
+.controls{flex:1;min-width:190px} button,input{font:inherit;max-width:100%} button{padding:8px 14px;border-radius:8px;border:1px solid #56766a;background:white;cursor:pointer}
+#send{background:#185847;color:white} button:disabled{opacity:.5;cursor:default} label{display:block;font-weight:600} input{margin:8px 0 24px} progress{width:100%;accent-color:#185847}
+fieldset{border:0;margin:0;padding:0}textarea,select{font:inherit;width:100%}
+canvas{touch-action:none;cursor:crosshair;image-rendering:pixelated}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}.options input{display:block;margin:3px 0 10px;width:100%}
+</style>
+<main><h1>TFT canvas</h1>
+<p>Upload the TFT sketch, close Serial Monitor, then connect your ESP32 over USB.</p>
+<section><canvas id="preview" data-display="tft" width="240" height="280" aria-label="TFT canvas preview"></canvas>
+<div class="controls"><fieldset id="editor">
+<label for="file">Import images or GIFs as frames</label><input type="file" id="file" accept="image/*,.gif" multiple>
+<div id="gifSampling"><label for="gifStride">GIF frame sampling</label><input id="gifStride" type="number" min="1" step="1" value="1" aria-describedby="sampleCount"><output id="sampleCount" for="gifStride" aria-live="polite"></output></div>
+<button id="blank">Add blank frame</button><label for="items">Frames</label><select id="items" aria-label="Selected playlist image" hidden></select>
+<button id="play" type="button" hidden>Preview playlist</button>
+<button id="remove" hidden>Remove frame</button>
+<label for="duration">Frame duration (seconds)</label><input id="duration" type="number" min="0" step="any" placeholder="Auto" aria-describedby="timing"><small id="timing">Auto uses the original GIF timing or 2 seconds for a still.</small>
+<label><input id="fast" type="checkbox" checked> Maximum speed</label><label for="layers">Layers (back to front)</label><select id="layers"></select><button id="addText">Add text layer</button><label>Add image layers<input id="overlay" type="file" accept="image/*" multiple></label><button id="drop">Remove layer</button><label id="scaleBox">Image scale (%)<input id="scale" type="number" min="1" max="2000"></label><label for="caption">Selected text layer</label><textarea id="caption" rows="2" placeholder="Type your message"></textarea>
+<button type="button" id="emoji" aria-expanded="false" aria-controls="picker">Add emoji</button><div id="picker" hidden><button type="button">😀</button><button type="button">😂</button><button type="button">😍</button><button type="button">😎</button><button type="button">🥳</button><button type="button">🤖</button><button type="button">👋</button><button type="button">👍</button><button type="button">❤️</button><button type="button">⭐</button><button type="button">🔥</button><button type="button">🚀</button><button type="button">🌈</button><button type="button">🌻</button><button type="button">🐱</button><button type="button">⚡</button></div>
+<small>Click or drag on the preview to position the selected layer.</small>
+<div class="options"><label>Text size (px)<input id="size" type="number" min="1" max="128" value="24"></label>
+<label>Text color<input id="ink" type="color" value="#ffffff"></label>
+<label>Background<input id="bg" type="color" value="#000000"></label>
+</div></fieldset>
+<div><button id="connect">Connect</button> <button id="send" disabled>Send to TFT</button> <button id="uploadLoop" disabled>Upload loop to board</button> <button id="stopLoop" disabled>Stop board loop</button> <span id="transport" hidden><button id="prev">Previous frame</button> <button id="pause">Pause</button> <button id="next">Next frame</button></span> <button id="stop" type="button" hidden>Stop playback</button></div>
+<p id="status" role="status">Disconnected</p><progress id="progress" aria-label="Rows displayed" value="0" max="280"></progress></div></section></main>
+<script src="../display-editor.js"></script><script src="../display-frames.js"></script></html>
+
+
+
